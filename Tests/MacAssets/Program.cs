@@ -18,6 +18,17 @@ void Check(bool ok, string message)
     count++;
 }
 
+if (OperatingSystem.IsMacOS())
+{
+    int samples = 0;
+    Check(MacDisplay.WaitForActive(() => ++samples == 1, 0) && samples == 1,
+        "Ready displays start immediately");
+    samples = 0;
+    Check(MacDisplay.WaitForActive(() => ++samples == 3, 0) && samples == 3,
+        "A waking display can become ready during startup");
+    Check(!MacDisplay.WaitForActive(() => false, 0), "No active display times out");
+}
+
 bool InvalidMap()
 {
     try { _ = new MapReader(directory.MapPath, emptyOnFailure: false); return false; }

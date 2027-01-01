@@ -11,7 +11,9 @@ Client/Platform/build-mac.sh
 open Build/Crystal.app
 ```
 
-应用为本机自包含构建，使用 ad hoc 签名，未做公证。双击运行时，若无外部服配置且找不到 Jev，图库就绪后会显示「本机世界」。点击「浏览…」选择 Crystal.Database 或其中的 Jev，再点「继续」。Jev 内应有 Server.MirDB、Configs、Maps 和 Envir。本机服确认能打开世界后记住目录。如需从命令行临时指定位置，可运行以下命令。
+应用为本机自包含构建，使用 ad hoc 签名，未做公证。桌面模式启动时若没有活动显示器，会等待最多约五秒。仍无活动显示器时，程序会在启动本机服前退出，终端提示 MAC_DISPLAY_UNAVAILABLE。请唤醒显示器并解锁 Mac 后重新打开应用。图库检查和显式离屏验收不需要活动显示器。
+
+双击运行时，若无外部服配置且找不到 Jev，图库就绪后会显示「本机世界」。点击「浏览…」选择 Crystal.Database 或其中的 Jev，再点「继续」。Jev 内应有 Server.MirDB、Configs、Maps 和 Envir。本机服确认能打开世界后记住目录。如需从命令行临时指定位置，可运行以下命令。
 
 ```sh
 Build/Crystal.app/Contents/MacOS/Client --local --database /path/to/Crystal.Database/Jev

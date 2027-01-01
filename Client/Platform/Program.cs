@@ -117,11 +117,12 @@ internal sealed class Program : Avalonia.Application
         }
         if (args.Contains("--manage-assets"))
         {
+            if (!MacDisplay.Ready()) return MacDisplay.Unavailable();
             manageAssets = true;
             Directory.CreateDirectory(home);
             Environment.CurrentDirectory = home;
             Settings.Language = "Chinese";
-            return AppBuilder.Configure<Program>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
+            return StartDesktop(AppBuilder.Configure<Program>().UsePlatformDetect(), args);
         }
         if (args.Contains("--check-assets"))
         {
@@ -166,6 +167,8 @@ internal sealed class Program : Avalonia.Application
         if (temporary && VerifySession != null) throw new ArgumentException("--temporary cannot be combined with --verify-session.");
         if (explicitServer && (Verify != null || RequestedClass.HasValue || args.Contains("--local") || temporary || chooseDatabase))
             throw new ArgumentException("--server cannot be combined with local play options.");
+        bool offscreen = Verify != null && args.Contains("--offscreen");
+        if (!offscreen && !MacDisplay.Ready()) return MacDisplay.Unavailable();
         string working = explicitServer ? Path.Combine(home,"Servers") : home;
         Local = legacy || temporary || RequestedClass.HasValue || Verify != null || args.Contains("--local") || chooseDatabase ||
             (!explicitServer && !File.Exists(Path.Combine(working, args.Contains("-tc") ? "Mir2Test.ini" : "Mir2Config.ini")));
@@ -225,13 +228,13 @@ internal sealed class Program : Avalonia.Application
                 }
             }
             var app = AppBuilder.Configure<Program>();
-            if (Verify != null && args.Contains("--offscreen"))
+            if (offscreen)
             {
                 Console.WriteLine("VERIFY_MODE offscreen");
                 app.UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
             }
             else app.UsePlatformDetect();
-            var code = app.StartWithClassicDesktopLifetime(args);
+            var code = offscreen ? app.StartWithClassicDesktopLifetime(args) : StartDesktop(app, args);
             // The desktop lifetime can reset Environment.ExitCode on window close.
             if (Verify != null && !VerificationPassed) return 1;
             return Environment.ExitCode == 0 ? code : Environment.ExitCode;
@@ -239,6 +242,17 @@ internal sealed class Program : Avalonia.Application
         finally
         {
             world?.Dispose();
+        }
+    }
+
+    private static int StartDesktop(AppBuilder app, string[] args)
+    {
+        try { return app.StartWithClassicDesktopLifetime(args); }
+        catch (InvalidOperationException ex) when (OperatingSystem.IsMacOS() &&
+            ex.Message.Contains("Avalonia.Native was not able to start the RenderTimer", StringComparison.Ordinal))
+        {
+            // A display can sleep after the initial probe, while the local server starts.
+            return MacDisplay.Unavailable(ex.Message);
         }
     }
 
