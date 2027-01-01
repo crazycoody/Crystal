@@ -2405,56 +2405,47 @@ namespace Client.MirScenes
             GameScene.OnNPCInfoReceived(info.Info.Index);
         }
 
+        // Full inventory indices include the belt. Storage and bag controls
+        // can outlive a capacity change, so check the backing array too.
+        internal MirItemCell GetTransferCell(MirGridType grid, int index)
+        {
+            static MirItemCell At(MirItemCell[] cells, int slot) =>
+                cells != null && (uint)slot < (uint)cells.Length ? cells[slot] : null;
+
+            if (index < 0 || User == null) return null;
+            switch (grid)
+            {
+                case MirGridType.Inventory when index < User.Inventory.Length:
+                    return index < User.BeltIdx ? At(BeltDialog?.Grid, index) :
+                        At(InventoryDialog?.Grid, index - User.BeltIdx);
+                case MirGridType.HeroInventory when Hero != null && index < Hero.Inventory.Length:
+                    return index < User.HeroBeltIdx ? At(HeroBeltDialog?.Grid, index) :
+                        At(HeroInventoryDialog?.Grid, index - User.HeroBeltIdx);
+                case MirGridType.Storage when index < Storage.Length:
+                    return At(StorageDialog?.Grid, index);
+                case MirGridType.Trade:
+                    return At(TradeDialog?.Grid, index);
+                case MirGridType.Refine:
+                    return At(RefineDialog?.Grid, index);
+                default:
+                    return null;
+            }
+        }
+
+        private static bool ReleaseTransfer(MirItemCell source, MirItemCell target)
+        {
+            // The server echoes the requested indices even on failure. The
+            // opposite end can still be locked if a hero or slot has gone.
+            if (source != null) source.Locked = false;
+            if (target != null) target.Locked = false;
+            return source != null && target != null && source != target;
+        }
+
         private void MoveItem(S.MoveItem p)
         {
-            MirItemCell toCell, fromCell;
-
-            switch (p.Grid)
-            {
-                case MirGridType.Inventory:
-                    fromCell = p.From < User.BeltIdx ? BeltDialog.Grid[p.From] : InventoryDialog.Grid[p.From - User.BeltIdx];
-                    break;
-                case MirGridType.Storage:
-                    fromCell = StorageDialog.Grid[p.From];
-                    break;
-                case MirGridType.Trade:
-                    fromCell = TradeDialog.Grid[p.From];
-                    break;
-                case MirGridType.Refine:
-                    fromCell = RefineDialog.Grid[p.From];
-                    break;
-                case MirGridType.HeroInventory:
-                    fromCell = p.From < User.HeroBeltIdx ? HeroBeltDialog.Grid[p.From] : HeroInventoryDialog.Grid[p.From - User.HeroBeltIdx];
-                    break;
-                default:
-                    return;
-            }
-
-            switch (p.Grid)
-            {
-                case MirGridType.Inventory:
-                    toCell = p.To < User.BeltIdx ? BeltDialog.Grid[p.To] : InventoryDialog.Grid[p.To - User.BeltIdx];
-                    break;
-                case MirGridType.Storage:
-                    toCell = StorageDialog.Grid[p.To];
-                    break;
-                case MirGridType.Trade:
-                    toCell = TradeDialog.Grid[p.To];
-                    break;
-                case MirGridType.Refine:
-                    toCell = RefineDialog.Grid[p.To];
-                    break;
-                case MirGridType.HeroInventory:
-                    toCell = p.To < User.HeroBeltIdx ? HeroBeltDialog.Grid[p.To] : HeroInventoryDialog.Grid[p.To - User.HeroBeltIdx];
-                    break;
-                default:
-                    return;
-            }
-
-            if (toCell == null || fromCell == null) return;
-
-            toCell.Locked = false;
-            fromCell.Locked = false;
+            var fromCell = GetTransferCell(p.Grid, p.From);
+            var toCell = GetTransferCell(p.Grid, p.To);
+            if (!ReleaseTransfer(fromCell, toCell)) return;
 
             if (p.Grid == MirGridType.Trade)
                 TradeDialog.ChangeLockState(false);
@@ -2601,66 +2592,21 @@ namespace Client.MirScenes
 
         private void MergeItem(S.MergeItem p)
         {
-            MirItemCell toCell, fromCell;
-
-            switch (p.GridFrom)
+            MirItemCell Find(MirGridType grid, ulong id) => grid switch
             {
-                case MirGridType.Inventory:
-                    fromCell = InventoryDialog.GetCell(p.IDFrom) ?? BeltDialog.GetCell(p.IDFrom);
-                    break;
-                case MirGridType.Storage:
-                    fromCell = StorageDialog.GetCell(p.IDFrom);
-                    break;
-                case MirGridType.Equipment:
-                    fromCell = CharacterDialog.GetCell(p.IDFrom);
-                    break;
-                case MirGridType.Trade:
-                    fromCell = TradeDialog.GetCell(p.IDFrom);
-                    break;
-                case MirGridType.Fishing:
-                    fromCell = FishingDialog.GetCell(p.IDFrom);
-                    break;
-                case MirGridType.HeroEquipment:
-                    fromCell = HeroDialog.GetCell(p.IDFrom);
-                    break;
-                case MirGridType.HeroInventory:
-                    fromCell = HeroInventoryDialog.GetCell(p.IDFrom) ?? HeroBeltDialog.GetCell(p.IDFrom);
-                    break;
-                default:
-                    return;
-            }
+                MirGridType.Inventory => InventoryDialog.GetCell(id) ?? BeltDialog.GetCell(id),
+                MirGridType.Storage => StorageDialog.GetCell(id),
+                MirGridType.Equipment => CharacterDialog.GetCell(id),
+                MirGridType.Trade => TradeDialog.GetCell(id),
+                MirGridType.Fishing => FishingDialog.GetCell(id),
+                MirGridType.HeroEquipment when Hero != null => HeroDialog?.GetCell(id),
+                MirGridType.HeroInventory when Hero != null => HeroInventoryDialog?.GetCell(id) ?? HeroBeltDialog?.GetCell(id),
+                _ => null
+            };
 
-            switch (p.GridTo)
-            {
-                case MirGridType.Inventory:
-                    toCell = InventoryDialog.GetCell(p.IDTo) ?? BeltDialog.GetCell(p.IDTo);
-                    break;
-                case MirGridType.Storage:
-                    toCell = StorageDialog.GetCell(p.IDTo);
-                    break;
-                case MirGridType.Equipment:
-                    toCell = CharacterDialog.GetCell(p.IDTo);
-                    break;
-                case MirGridType.Trade:
-                    toCell = TradeDialog.GetCell(p.IDTo);
-                    break;
-                case MirGridType.Fishing:
-                    toCell = FishingDialog.GetCell(p.IDTo);
-                    break;
-                case MirGridType.HeroEquipment:
-                    toCell = HeroDialog.GetCell(p.IDTo);
-                    break;
-                case MirGridType.HeroInventory:
-                    toCell = HeroInventoryDialog.GetCell(p.IDTo) ?? HeroBeltDialog.GetCell(p.IDTo);
-                    break;
-                default:
-                    return;
-            }
-
-            if (toCell == null || fromCell == null) return;
-
-            toCell.Locked = false;
-            fromCell.Locked = false;
+            var fromCell = Find(p.GridFrom, p.IDFrom);
+            var toCell = Find(p.GridTo, p.IDTo);
+            if (!ReleaseTransfer(fromCell, toCell)) return;
 
             if (p.GridFrom == MirGridType.Trade || p.GridTo == MirGridType.Trade)
                 TradeDialog.ChangeLockState(false);
@@ -2699,32 +2645,14 @@ namespace Client.MirScenes
                 {
                     if (MapObject.Hero.Equipment[i] == null || MapObject.Hero.Equipment[i].UniqueID != p.UniqueID) continue;
                     index = i;
-                    fromCell = HeroDialog.Grid[index];
+                    fromCell = HeroDialog?.Grid[index];
                     break;
                 }
             }
 
-            switch (p.Grid)
-            {
-                case MirGridType.Inventory:
-                    toCell = p.To < User.BeltIdx ? BeltDialog.Grid[p.To] : InventoryDialog.Grid[p.To - User.BeltIdx];
-                    break;
-                case MirGridType.Storage:
-                    toCell = StorageDialog.Grid[p.To];
-                    break;
-                case MirGridType.HeroInventory:
-                    toCell = p.To < User.HeroBeltIdx ? HeroBeltDialog.Grid[p.To] : HeroInventoryDialog.Grid[p.To - User.HeroBeltIdx];
-                    break;
-                default:
-                    return;
-            }
-
-            if (toCell == null || fromCell == null) return;
-
-            toCell.Locked = false;
-            fromCell.Locked = false;
-
-            if (!p.Success) return;
+            if (p.Grid is not (MirGridType.Inventory or MirGridType.Storage or MirGridType.HeroInventory)) return;
+            toCell = GetTransferCell(p.Grid, p.To);
+            if (!ReleaseTransfer(fromCell, toCell) || !p.Success) return;
             toCell.Item = fromCell.Item;
             fromCell.Item = null;
             CharacterDuraPanel.GetCharacterDura();
@@ -2754,24 +2682,9 @@ namespace Client.MirScenes
                     return;
             }
 
-            switch (p.GridTo)
-            {
-                case MirGridType.Inventory:
-                    toCell = p.To < User.BeltIdx ? BeltDialog.Grid[p.To] : InventoryDialog.Grid[p.To - User.BeltIdx];
-                    break;
-                case MirGridType.Storage:
-                    toCell = StorageDialog.Grid[p.To];
-                    break;
-                default:
-                    return;
-            }
-
-            if (toCell == null || fromCell == null) return;
-
-            toCell.Locked = false;
-            fromCell.Locked = false;
-
-            if (!p.Success) return;
+            if (p.GridTo is not (MirGridType.Inventory or MirGridType.Storage)) return;
+            toCell = GetTransferCell(p.GridTo, p.To);
+            if (!ReleaseTransfer(fromCell, toCell) || !p.Success) return;
             toCell.Item = fromCell.Item;
             fromCell.Item = null;
             CharacterDuraPanel.GetCharacterDura();
@@ -2779,16 +2692,9 @@ namespace Client.MirScenes
         }
         private void TakeBackItem(S.TakeBackItem p)
         {
-            MirItemCell fromCell = StorageDialog.Grid[p.From];
-
-            MirItemCell toCell = p.To < User.BeltIdx ? BeltDialog.Grid[p.To] : InventoryDialog.Grid[p.To - User.BeltIdx];
-
-            if (toCell == null || fromCell == null) return;
-
-            toCell.Locked = false;
-            fromCell.Locked = false;
-
-            if (!p.Success) return;
+            var fromCell = GetTransferCell(MirGridType.Storage, p.From);
+            var toCell = GetTransferCell(MirGridType.Inventory, p.To);
+            if (!ReleaseTransfer(fromCell, toCell) || !p.Success) return;
             toCell.Item = fromCell.Item;
             fromCell.Item = null;
             User.RefreshStats();
@@ -2796,16 +2702,9 @@ namespace Client.MirScenes
         }
         private void StoreItem(S.StoreItem p)
         {
-            MirItemCell fromCell = p.From < User.BeltIdx ? BeltDialog.Grid[p.From] : InventoryDialog.Grid[p.From - User.BeltIdx];
-
-            MirItemCell toCell = StorageDialog.Grid[p.To];
-
-            if (toCell == null || fromCell == null) return;
-
-            toCell.Locked = false;
-            fromCell.Locked = false;
-
-            if (!p.Success) return;
+            var fromCell = GetTransferCell(MirGridType.Inventory, p.From);
+            var toCell = GetTransferCell(MirGridType.Storage, p.To);
+            if (!ReleaseTransfer(fromCell, toCell) || !p.Success) return;
             toCell.Item = fromCell.Item;
             fromCell.Item = null;
             User.RefreshStats();
@@ -3041,16 +2940,9 @@ namespace Client.MirScenes
 
         private void TakeBackHeroItem(S.TakeBackHeroItem p)
         {
-            MirItemCell fromCell = p.From < User.HeroBeltIdx ? HeroBeltDialog.Grid[p.From] : HeroInventoryDialog.Grid[p.From - User.HeroBeltIdx];
-
-            MirItemCell toCell = p.To < User.BeltIdx ? BeltDialog.Grid[p.To] : InventoryDialog.Grid[p.To - User.BeltIdx];
-
-            if (toCell == null || fromCell == null) return;
-
-            toCell.Locked = false;
-            fromCell.Locked = false;
-
-            if (!p.Success) return;
+            var fromCell = GetTransferCell(MirGridType.HeroInventory, p.From);
+            var toCell = GetTransferCell(MirGridType.Inventory, p.To);
+            if (!ReleaseTransfer(fromCell, toCell) || !p.Success) return;
             toCell.Item = fromCell.Item;
             fromCell.Item = null;
             User.RefreshStats();
@@ -3060,16 +2952,9 @@ namespace Client.MirScenes
 
         private void TransferHeroItem(S.TransferHeroItem p)
         {
-            MirItemCell fromCell = p.From < User.BeltIdx ? BeltDialog.Grid[p.From] : InventoryDialog.Grid[p.From - User.BeltIdx];
-
-            MirItemCell toCell = p.To < User.HeroBeltIdx ? HeroBeltDialog.Grid[p.To] : HeroInventoryDialog.Grid[p.To - User.HeroBeltIdx];
-
-            if (toCell == null || fromCell == null) return;
-
-            toCell.Locked = false;
-            fromCell.Locked = false;
-
-            if (!p.Success) return;
+            var fromCell = GetTransferCell(MirGridType.Inventory, p.From);
+            var toCell = GetTransferCell(MirGridType.HeroInventory, p.To);
+            if (!ReleaseTransfer(fromCell, toCell) || !p.Success) return;
             toCell.Item = fromCell.Item;
             fromCell.Item = null;
             User.RefreshStats();
