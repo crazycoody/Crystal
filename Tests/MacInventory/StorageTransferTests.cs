@@ -185,6 +185,33 @@ internal static class StorageTransferTests
             check(legacy.GetPacketBytes().Count() == 14, "Normal UseItem wire format changed.");
             Reply(legacy);
             check(hero.Inventory.Length == 18 && heroBag[0].Item == null, "Unexpected result for a legacy server reply.");
+            var elixir = new ItemInfo { Index = 89, Name = "Elixir", Type = ItemType.Potion, Shape = 4 };
+            foreach (bool ally in new[] { true, false })
+            {
+                var active = ally ? heroBelt[0] : belt[0];
+                var reserve = ally ? heroBag[0] : bag[0];
+                var other = ally ? bag[0] : heroBag[0];
+                other.Item = new UserItem(elixir) { UniqueID = ++serial };
+                foreach (bool refill in new[] { false, true })
+                {
+                    CMain.Time += 500;
+                    active.Item = new UserItem(elixir) { UniqueID = ++serial };
+                    reserve.Item = refill ? new UserItem(elixir) { UniqueID = ++serial } : null;
+                    var next = reserve.Item;
+                    active.UseItem();
+                    scene.Controls.OfType<MirMessageBox>().Single().NoButton.InvokeMouseClick(EventArgs.Empty);
+                    check(!active.Locked && !reserve.Locked, "Cancelled use locked a slot.");
+                    active.UseItem();
+                    scene.Controls.OfType<MirMessageBox>().Single().YesButton.InvokeMouseClick(EventArgs.Empty);
+                    check(active.Locked && reserve.Locked == refill && !other.Locked, "Refill reserved the wrong bag.");
+                    Reply(new S.UseItem { Grid = active.GridType, UniqueID = active.Item.UniqueID, Success = true });
+                    if (refill)
+                        Reply(new S.MoveItem { Grid = active.GridType, From = reserve.ItemSlot, To = active.ItemSlot, Success = true });
+                    check(!active.Locked && !reserve.Locked && active.Item == next && reserve.Item == null && other.Item != null,
+                        "Confirmed elixir used the wrong inventory or belt.");
+                }
+                other.Item = active.Item = null;
+            }
             GameScene.Hero = null;
             belt[0].Locked = true;
             Reply(new S.TransferHeroItem { From = 0, To = 0 });

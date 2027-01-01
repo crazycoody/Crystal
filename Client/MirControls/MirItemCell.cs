@@ -547,21 +547,10 @@ namespace Client.MirControls
                             MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AreYouWantUsePotion), MirMessageBoxButtons.YesNo);
                             messageBox.YesButton.Click += (o, e) =>
                             {
-                                if (IsDisposed || Locked || GameScene.Observing || Item != pendingItem || CMain.Time < GameScene.UseItemTime) return;
-                                Network.Enqueue(new C.UseItem { UniqueID = Item.UniqueID, Grid = GridType });
-
-                                if (Item.Count == 1 && ItemSlot < GameScene.User.BeltIdx)
-                                {
-                                    for (int i = GameScene.User.BeltIdx; i < GameScene.User.Inventory.Length; i++)
-                                        if (ItemArray[i] != null && ItemArray[i].Info == Item.Info)
-                                        {
-                                            Network.Enqueue(new C.MoveItem { Grid = MirGridType.Inventory, From = i, To = ItemSlot });
-                                            GameScene.Scene.InventoryDialog.Grid[i - GameScene.User.BeltIdx].Locked = true;
-                                            break;
-                                        }
-                                }
-
-                                Locked = true;
+                                if (IsDisposed || Locked || GameScene.Observing ||
+                                    GameScene.Scene?.GetTransferCell(GridType, ItemSlot) != this ||
+                                    Item != pendingItem || CMain.Time < GameScene.UseItemTime) return;
+                                RequestUseAndRefill();
                                 GameScene.UseItemTime = CMain.Time + 100;
                                 PlayItemSound();
                             };
@@ -570,36 +559,7 @@ namespace Client.MirControls
                             return;
                         }
 
-                        Network.Enqueue(new C.UseItem { UniqueID = Item.UniqueID, Grid = GridType });
-
-                        if (HeroGridType)
-                        {
-                            if (Item.Count == 1 && ItemSlot < GameScene.User.HeroBeltIdx)
-                            {
-                                for (int i = GameScene.User.HeroBeltIdx; i < GameScene.Hero.Inventory.Length; i++)
-                                    if (ItemArray[i] != null && ItemArray[i].Info == Item.Info)
-                                    {
-                                        Network.Enqueue(new C.MoveItem { Grid = MirGridType.HeroInventory, From = i, To = ItemSlot });
-                                        GameScene.Scene.HeroInventoryDialog.Grid[i - GameScene.User.HeroBeltIdx].Locked = true;
-                                        break;
-                                    }
-                            }
-                        }
-                        else
-                        {
-                            if (Item.Count == 1 && ItemSlot < GameScene.User.BeltIdx)
-                            {
-                                for (int i = GameScene.User.BeltIdx; i < GameScene.User.Inventory.Length; i++)
-                                    if (ItemArray[i] != null && ItemArray[i].Info == Item.Info)
-                                    {
-                                        Network.Enqueue(new C.MoveItem { Grid = MirGridType.Inventory, From = i, To = ItemSlot });
-                                        GameScene.Scene.InventoryDialog.Grid[i - GameScene.User.BeltIdx].Locked = true;
-                                        break;
-                                    }
-                            }
-                        }                        
-
-                        Locked = true;
+                        RequestUseAndRefill();
                     }
                     break;
                 case ItemType.Mount:
@@ -628,6 +588,25 @@ namespace Client.MirControls
             GameScene.UseItemTime = CMain.Time + 300;
             PlayItemSound();
         }
+        private void RequestUseAndRefill()
+        {
+            Network.Enqueue(new C.UseItem { UniqueID = Item.UniqueID, Grid = GridType });
+            Locked = true;
+
+            int belt = HeroGridType ? GameScene.User.HeroBeltIdx : GameScene.User.BeltIdx;
+            if (Item.Count != 1 || ItemSlot >= belt) return;
+            var inventory = ItemArray;
+            for (int i = belt; i < inventory.Length; i++)
+            {
+                if (inventory[i]?.Info != Item.Info) continue;
+                var source = GameScene.Scene.GetTransferCell(GridType, i);
+                if (source == null || source.Locked) continue;
+                Network.Enqueue(new C.MoveItem { Grid = GridType, From = i, To = ItemSlot });
+                source.Locked = true;
+                break;
+            }
+        }
+
         public void UseSlotItem()
         {
             MountDialog mountDialog;
