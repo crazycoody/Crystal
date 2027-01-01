@@ -516,10 +516,34 @@ namespace Client.MirObjects
 
                     Damages.RemoveAt(i);
                 }
-                else
+            }
+
+            if (Damages.Count == 0) return;
+
+            // Keep the newest hit on its original trajectory. Older labels may
+            // need extra space for outlines, localized markers or a second hit.
+            Span<Point> locations = stackalloc Point[Damages.Count];
+            int bottom = int.MaxValue;
+            for (int i = Damages.Count - 1; i >= 0; i--)
+            {
+                locations[i] = Damages[i].MeasureLocation(DisplayRectangle.Location, bottom);
+                bottom = locations[i].Y - 2;
+            }
+
+            // Near the top edge move the stack beside the actor, clear of its health bar.
+            int shift = DisplayRectangle.Y >= 0 ? Math.Max(0, -locations[0].Y) : 0;
+            for (int i = Damages.Count - 1; i >= 0; i--)
+            {
+                var label = Damages[i].DamageLabel;
+                var point = locations[i];
+                if (shift > 0)
                 {
-                    info.Draw(DisplayRectangle.Location);
+                    point.Y += shift;
+                    point.X = DisplayRectangle.X < Settings.ScreenWidth / 2
+                        ? DisplayRectangle.X + 52 : DisplayRectangle.X - label.Size.Width - 4;
                 }
+                label.Location = point;
+                label.Draw();
             }
         }
         public virtual bool ShouldDrawHealth()

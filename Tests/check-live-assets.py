@@ -109,7 +109,7 @@ def main():
     run("Warrior", "Warrior", ["BASIC_ATTACK_PASS hits=3 ", "HALF_MOON_PASS", "POTION_PASS", "MAP_SEARCH_PASS"])
     run("Wizard", "Wizard", ["HELP_PASS", "TRADE_PASS"])
     run("Taoist", "Taoist", ["QUEST_PASS"])
-    run("Assassin", "Assassin", ["CLASS_SKILL_PASS Assassin hits=2"])
+    run("Assassin", "Assassin", ["CLASS_SKILL_PASS Assassin hits=2", "DOUBLE_SLASH_LABELS_PASS"])
     run("Archer", "Archer", ["TRAVEL_PASS destinations=6 transfers=11"])
     run("switch", "Warrior", ["SWITCH_PASS approvals=6 logout=5", "SHORTCUT_PASS casts=2", "CHAT_SHORTCUT_PASS",
                               *("DISPLAY_PASS " + size for size in ("1024x768", "1280x800", "1366x768", "1920x1080"))],

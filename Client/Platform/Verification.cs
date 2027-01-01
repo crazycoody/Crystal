@@ -18,6 +18,7 @@ public partial class CMain
     MouseEventArgs pointer;
     bool loginCaptured, selectCaptured, picked, skillCaptured, flightCaptured, cast, spent, healed;
     int initialHP, hits;
+    readonly List<string> slashHits = new();
     int mapSearchStage;
     ulong potionId;
     bool consumed;
@@ -38,7 +39,11 @@ public partial class CMain
                 break;
             case S.DamageIndicator d when d.ObjectID == target?.ObjectID:
                 Console.WriteLine($"HIT {d.Type} {d.Damage}");
-                if (d.Type == DamageType.Hit && d.Damage < 0) hits++;
+                if (d.Type == DamageType.Hit && d.Damage < 0)
+                {
+                    hits++;
+                    if (Expected == MirClass.Assassin) slashHits.Add(d.Damage.ToString("#,##0"));
+                }
                 break;
             case S.HealthChanged h:
                 Console.WriteLine($"VITALS hp={h.HP} mp={h.MP}");
@@ -310,6 +315,18 @@ public partial class CMain
                     if (Expected == MirClass.Assassin)
                     {
                         if (!cues.Contains(SkillCue.FirstCut) || hits < 2) return;
+                        if (Settings.DisplayDamage)
+                        {
+                            var labels = target.Damages.Select(d => d.DamageLabel)
+                                .Where(l => l != null && !l.IsDisposed && slashHits.Contains(l.Text)).ToArray();
+                            if (labels.Length < 2) return;
+                            var first = labels[0].DisplayRectangle;
+                            var second = labels[1].DisplayRectangle;
+                            if (!labels.Select(l => l.Text).SequenceEqual(slashHits) || first.IntersectsWith(second) ||
+                                !scene.MapControl.DisplayRectangle.Contains(first) || !scene.MapControl.DisplayRectangle.Contains(second))
+                                throw new InvalidOperationException("Double Slash labels disagree with server hits or overlap.");
+                            Console.WriteLine($"DOUBLE_SLASH_LABELS_PASS {labels[0].Text} {first} {labels[1].Text} {second}");
+                        }
                     }
                     else if (!cast || (Expected == MirClass.Taoist ? !healed : hits == 0 || !flightCaptured)) return;
                     Console.WriteLine($"CLASS_SKILL_PASS {me.Class} hits={hits} hp={initialHP}->{me.HP} mp={mana}->{me.MP}");

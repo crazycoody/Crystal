@@ -22,7 +22,7 @@ namespace Client.MirObjects
             Colour = colour;
         }
 
-        public void Draw(Point displayLocation)
+        internal Point MeasureLocation(Point displayLocation, int bottom)
         {
             long timeRemaining = ExpireTime - CMain.Time;
 
@@ -40,10 +40,9 @@ namespace Client.MirObjects
                 };
             }
 
-            displayLocation.Offset((int)(15 - (Text.Length * 3)), (int)(((int)((double)timeRemaining / Factor)) - Distance) - 75 - Offset);
-
-            DamageLabel.Location = displayLocation;
-            DamageLabel.Draw();
+            int y = displayLocation.Y + (int)(timeRemaining / Factor) - Distance - 75 - Offset;
+            return new Point(displayLocation.X + 15 - DamageLabel.Size.Width / 2,
+                Math.Min(y, bottom - DamageLabel.Size.Height));
         }
     }
 

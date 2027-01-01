@@ -179,6 +179,7 @@ try
     CheckInput();
     CheckDialogs();
     PointerTests.Run(Check);
+    DamageTests.Run(Check);
     ShortcutTests.Run(Check);
     Check(Client.MirScenes.MapControl.Objects.Count == 0 && Client.MirScenes.MapControl.ObjectsList.Count == 0,
         "Disposing a scene before the first map left stale actors.");
