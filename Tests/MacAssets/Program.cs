@@ -155,7 +155,13 @@ DXManager.Device.BeginScene();
 DXManager.Sprite.Begin(SpriteFlags.AlphaBlend);
 CheckTintedNpc();
 Clear();
+Client.Program.MetricsOnly = true;
+monster.Draw(7, new Point(18, 41), Color.Transparent, true);
+monster.Draw(7, new Point(-100, -100), Color.White, true);
+Check(monster.DrawnSample() == null, "Picking, transparent and culled sprites do not count as draws");
 monster.Draw(7, new Point(18, 41), Color.White, true);
+Check(monster.DrawnSample() == "Data/Monster/013.Lib#7", "Draw reports the installed library and frame index");
+Client.Program.MetricsOnly = false;
 var sample = Pixel(10, 12);
 Check(sample.Alpha == 128 && Math.Abs(sample.Red - 192) <= 1 &&
       Math.Abs(sample.Green - 41) <= 1 && Math.Abs(sample.Blue - 9) <= 1, "BGRA premultiplication");

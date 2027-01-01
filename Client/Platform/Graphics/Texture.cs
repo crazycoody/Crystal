@@ -16,6 +16,7 @@ public sealed class Texture : IDisposable
 {
     internal SKBitmap Bitmap { get; }
     public bool Disposed { get; private set; }
+    internal bool DrawnInVerification;
     private bool _locked;
 
     public Texture(Device device, int width, int height, int levels, Usage usage, Format format, Pool pool)

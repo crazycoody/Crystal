@@ -198,7 +198,7 @@ python3 Tests/check-live-assets.py --client Build/Crystal.app/Contents/MacOS/Cli
 
 仓库检查接续装备检查生成的测试账号。store 阶段让法师步行到仓库、设置测试密码、存入初始木剑，切回同账号战士后重新解锁并核对物品。withdraw 和 return-withdraw 分别在重启本机服后取回和再次核对木剑的唯一编号与数量。该流程针对仓库密码启用的 Jev 默认配置。
 
-脚本通过 --verify 和 --metrics-only 禁用自动截图，保留 FRAME 和 SPRITE_CACHE 日志。省略 --offscreen 可验证桌面窗口。本机服从 Jev/Maps 读取地图，地砖与角色从指定的 Data 读取。外部服优先使用安装目录里的 Map 或 Maps。
+脚本通过 --verify 和 --metrics-only 禁用自动截图，保留 FRAME 和 SPRITE_CACHE 日志。LIB_DRAW 记录提交给 Skia 的图库相对路径和帧索引，单纯解码、命中检查和被剔除的绘制不计入。脚本要求创角和重登时有地砖与人物样本，战士练习还需有目标怪物样本。普通账号的 LIB_NEARBY 单独记录附近怪物（含守卫）与 NPC 使用的图库，短横线表示未采集到样本。样本不能保证最终画面未被遮挡或全部动画帧完整。省略 --offscreen 可验证桌面窗口。本机服从 Jev/Maps 读取地图，地砖与角色从指定的 Data 读取。外部服优先使用安装目录里的 Map 或 Maps。
 
 跨平台渲染器为解压后的颜色和遮罩位图设置 256 MiB 软预算，帧结束时先释放最近最少使用的纹理，保留当帧用到的所有图片。连续十分钟未使用的图片也会释放。bytes 和 peak 仅统计这些位图，不包含索引、画布、控件、服务端或其他进程内存。运行 Tests/check-client.sh 后可用下列命令单独测试缓存压力。
 

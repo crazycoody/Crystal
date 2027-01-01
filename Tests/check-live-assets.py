@@ -56,6 +56,16 @@ def main():
         if session == "switch":
             flags.append("--verify-display")
         text = execute(name, flags, ["ORIGINAL_CLIENT_PASS ", *markers])
+        if session in ("create", "rejoin") or name == "Warrior":
+            # Observe actual sprite submissions, not just header reads or cached textures.
+            draw = re.search(r"^LIB_DRAW map=(\S+) player=(\S+) monster=(\S+)", text, re.M)
+            required = [r"Data/Map/.*/(?:Sm)?Tiles\w*\.Lib#\d+", r"Data/CArmour/\d+\.Lib#\d+"]
+            if name == "Warrior":
+                required.append(r"Data/Monster/\d+\.Lib#\d+")
+            if not draw or not all(re.fullmatch(pattern, sample, re.I)
+                                   for pattern, sample in zip(required, draw.groups())):
+                raise RuntimeError(f"{name}: missing installed world draws. See {out / (name + '.log')}")
+            print(f"{name} {draw[0]}", flush=True)
         if session in ("create", "rejoin"):
             packet = json.loads(next(line[len("START_STATS "):] for line in text.splitlines()
                                      if line.startswith("START_STATS ")))

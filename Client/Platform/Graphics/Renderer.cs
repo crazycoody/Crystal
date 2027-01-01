@@ -118,17 +118,20 @@ public sealed class Sprite(Device device) : IDisposable
         {
             _paint.FilterQuality = SKFilterQuality.None;
             canvas.DrawBitmap(bitmap, crop, destination, _paint);
-            return;
         }
-
-        _paint.FilterQuality = SKFilterQuality.Low;
-        canvas.Save();
-        try
+        else
         {
-            canvas.Concat(ref matrix);
-            canvas.DrawBitmap(bitmap, crop, destination, _paint);
+            _paint.FilterQuality = SKFilterQuality.Low;
+            canvas.Save();
+            try
+            {
+                canvas.Concat(ref matrix);
+                canvas.DrawBitmap(bitmap, crop, destination, _paint);
+            }
+            finally { canvas.Restore(); }
         }
-        finally { canvas.Restore(); }
+        // Texture creation, hit testing and rejected draws are not evidence of rendering.
+        if (Program.MetricsOnly) texture.DrawnInVerification = true;
     }
 
     private void ClearFilters()

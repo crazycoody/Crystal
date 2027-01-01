@@ -55,6 +55,21 @@ public partial class CMain
         Network.Received -= ObserveRevival;
         if (Program.VerifySession != null)
             File.WriteAllText(Path.Combine(Program.Verify, "progress.json"), Progress(me, GameScene.Scene));
+        if (Program.MetricsOnly && !Program.TestArtwork)
+        {
+            var map = MirGraphics.Libraries.MapLibs.Select(lib => lib?.DrawnSample()).FirstOrDefault(s => s != null);
+            var player = me.BodyLibrary?.DrawnSample();
+            var monster = (target as MonsterObject)?.BodyLibrary?.DrawnSample();
+            Console.WriteLine($"LIB_DRAW map={map ?? "-"} player={player ?? "-"} monster={monster ?? "-"}");
+            if (Program.VerifyAccounts)
+            {
+                // Normal Jev spawns vary. Do not add a target or move the character to collect samples.
+                string Nearby<T>() where T : MapObject => MapControl.ObjectsList.OfType<T>()
+                    .Select(actor => actor.BodyLibrary).Distinct()
+                    .Select(lib => lib?.DrawnSample()).FirstOrDefault(s => s != null) ?? "-";
+                Console.WriteLine($"LIB_NEARBY monster={Nearby<MonsterObject>()} npc={Nearby<NPCObject>()}");
+            }
+        }
         var sprites = MirGraphics.DXManager.TextureList;
         Console.WriteLine($"SPRITE_CACHE count={sprites.Count} bytes={sprites.Bytes} peak={sprites.PeakBytes} evictions={sprites.Evictions}");
         Program.VerificationPassed = true;

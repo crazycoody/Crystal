@@ -201,6 +201,16 @@ public sealed partial class MLibrary
         }
     }
 
+    // Inspect resident frames without opening a file, decoding, or changing cache order.
+    internal string DrawnSample()
+    {
+        if (_images == null) return null;
+        int index = Array.FindIndex(_images, frame => frame?.Image is { DrawnInVerification: true, Disposed: false });
+        if (index < 0) return null;
+        string path = Path.GetRelativePath(Program.AssetRoot, _fileName).Replace('\\', '/');
+        return $"{path}#{index}";
+    }
+
     // On the render thread, validate the actual frame (including decompression).
     // Draw reuses the same texture. A failed decode is remembered by ImageAt.
     internal bool CanDraw(int index) => CheckImage(index);
