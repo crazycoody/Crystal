@@ -941,13 +941,59 @@ namespace Client.MirControls
             }
         }
 
+        private bool IsCurrentTransferCell()
+        {
+            if (GridType != MirGridType.Storage && GridType != MirGridType.HeroInventory) return true;
+            if (GridType == MirGridType.Storage && ItemSlot >= Globals.StorageGridSize && !GameScene.User.HasExpandedStorage)
+                return false;
+            return GameScene.Scene.GetTransferCell(GridType, ItemSlot) == this;
+        }
+
+        private void TransferToFreeSlot(Func<int, Packet> request)
+        {
+            if (GridType == MirGridType.Inventory && GameScene.Scene.GetTransferCell(GridType, ItemSlot) != this)
+                return;
+            var target = this;
+            if (Item != null)
+            {
+                // A belt slot can be chosen explicitly. Automatic placement starts
+                // in the bag, and an empty slot awaiting a reply is already taken.
+                int start = GridType switch
+                {
+                    MirGridType.Inventory => GameScene.User.BeltIdx,
+                    MirGridType.HeroInventory => GameScene.User.HeroBeltIdx,
+                    _ => 0
+                };
+                int end = ItemArray.Length;
+                if (GridType == MirGridType.Storage && !GameScene.User.HasExpandedStorage)
+                    end = Math.Min(end, Globals.StorageGridSize);
+
+                target = null;
+                for (int slot = start; slot < end; slot++)
+                {
+                    var cell = GameScene.Scene.GetTransferCell(GridType, slot);
+                    if (cell == null || cell.Locked || cell.Item != null) continue;
+                    target = cell;
+                    break;
+                }
+                if (target == null) return;
+            }
+
+            Network.Enqueue(request(target.ItemSlot));
+            target.Locked = true;
+            GameScene.SelectedCell.Locked = true;
+            GameScene.SelectedCell = null;
+        }
+
         private void MoveItem()
         {
             if (GridType == MirGridType.BuyBack || GridType == MirGridType.DropPanel || GridType == MirGridType.Inspect || GridType == MirGridType.TrustMerchant || GridType == MirGridType.Craft) return;
+            if (!IsCurrentTransferCell()) return;
 
             if (GameScene.SelectedCell != null)
             {
-                if (GameScene.SelectedCell.Item == null || GameScene.SelectedCell == this)
+                if (!GameScene.SelectedCell.IsCurrentTransferCell() || GameScene.SelectedCell.Locked ||
+                    GameScene.SelectedCell.Item == null || GameScene.SelectedCell == this)
                 {
                     GameScene.SelectedCell = null;
                     return;
@@ -1071,29 +1117,8 @@ namespace Client.MirControls
                                 }
 
 
-                                if (Item == null)
-                                {
-                                    Network.Enqueue(new C.TakeBackItem { From = GameScene.SelectedCell.ItemSlot, To = ItemSlot });
-
-                                    Locked = true;
-                                    GameScene.SelectedCell.Locked = true;
-                                    GameScene.SelectedCell = null;
-                                    return;
-                                }
-
-                                for (int x = 6; x < ItemArray.Length; x++)
-                                    if (ItemArray[x] == null)
-                                    {
-                                        Network.Enqueue(new C.TakeBackItem { From = GameScene.SelectedCell.ItemSlot, To = x });
-
-                                        MirItemCell temp = x < GameScene.User.BeltIdx ? GameScene.Scene.BeltDialog.Grid[x] : GameScene.Scene.InventoryDialog.Grid[x - GameScene.User.BeltIdx];
-
-                                        if (temp != null) temp.Locked = true;
-                                        GameScene.SelectedCell.Locked = true;
-                                        GameScene.SelectedCell = null;
-                                        return;
-                                    }
-                                break;
+                                TransferToFreeSlot(to => new C.TakeBackItem { From = GameScene.SelectedCell.ItemSlot, To = to });
+                                return;
                             #endregion
                             #region From Guild Storage
                             case MirGridType.GuildStorage:
@@ -1284,29 +1309,8 @@ namespace Client.MirControls
                                 }
 
 
-                                if (Item == null)
-                                {
-                                    Network.Enqueue(new C.TakeBackHeroItem { From = GameScene.SelectedCell.ItemSlot, To = ItemSlot });
-
-                                    Locked = true;
-                                    GameScene.SelectedCell.Locked = true;
-                                    GameScene.SelectedCell = null;
-                                    return;
-                                }
-
-                                for (int x = 6; x < ItemArray.Length; x++)
-                                    if (ItemArray[x] == null)
-                                    {
-                                        Network.Enqueue(new C.TakeBackHeroItem { From = GameScene.SelectedCell.ItemSlot, To = x });
-
-                                        MirItemCell temp = x < GameScene.User.BeltIdx ? GameScene.Scene.BeltDialog.Grid[x] : GameScene.Scene.InventoryDialog.Grid[x - GameScene.User.BeltIdx];
-
-                                        if (temp != null) temp.Locked = true;
-                                        GameScene.SelectedCell.Locked = true;
-                                        GameScene.SelectedCell = null;
-                                        return;
-                                    }
-                                break;
+                                TransferToFreeSlot(to => new C.TakeBackHeroItem { From = GameScene.SelectedCell.ItemSlot, To = to });
+                                return;
                                 #endregion
                         }
                         break;
@@ -1362,27 +1366,8 @@ namespace Client.MirControls
                                 }
 
 
-                                if (ItemArray[ItemSlot] == null)
-                                {
-                                    Network.Enqueue(new C.StoreItem { From = GameScene.SelectedCell.ItemSlot, To = ItemSlot });
-                                    Locked = true;
-                                    GameScene.SelectedCell.Locked = true;
-                                    GameScene.SelectedCell = null;
-                                    return;
-                                }
-
-                                for (int x = 0; x < ItemArray.Length; x++)
-                                    if (ItemArray[x] == null)
-                                    {
-                                        Network.Enqueue(new C.StoreItem { From = GameScene.SelectedCell.ItemSlot, To = x });
-
-                                        MirItemCell temp = GameScene.Scene.StorageDialog.Grid[x];
-                                        if (temp != null) temp.Locked = true;
-                                        GameScene.SelectedCell.Locked = true;
-                                        GameScene.SelectedCell = null;
-                                        return;
-                                    }
-                                break;
+                                TransferToFreeSlot(to => new C.StoreItem { From = GameScene.SelectedCell.ItemSlot, To = to });
+                                return;
                             #endregion
                             #region From Equipment
                             case MirGridType.Equipment: //From Equipment
@@ -1406,28 +1391,8 @@ namespace Client.MirControls
                                     return;
                                 }
 
-                                if (Item == null)
-                                {
-                                    Network.Enqueue(new C.RemoveItem { Grid = GridType, UniqueID = GameScene.SelectedCell.Item.UniqueID, To = ItemSlot });
-
-                                    Locked = true;
-                                    GameScene.SelectedCell.Locked = true;
-                                    GameScene.SelectedCell = null;
-                                    return;
-                                }
-
-                                for (int x = 0; x < ItemArray.Length; x++)
-                                    if (ItemArray[x] == null)
-                                    {
-                                        Network.Enqueue(new C.RemoveItem { Grid = GridType, UniqueID = GameScene.SelectedCell.Item.UniqueID, To = x });
-
-                                        MirItemCell temp = GameScene.Scene.StorageDialog.Grid[x];
-                                        if (temp != null) temp.Locked = true;
-                                        GameScene.SelectedCell.Locked = true;
-                                        GameScene.SelectedCell = null;
-                                        return;
-                                    }
-                                break;
+                                TransferToFreeSlot(to => new C.RemoveItem { Grid = GridType, UniqueID = GameScene.SelectedCell.Item.UniqueID, To = to });
+                                return;
                             #endregion
                             #region From Storage
                             case MirGridType.Storage:
@@ -1879,29 +1844,8 @@ namespace Client.MirControls
                                     GameScene.SelectedCell = null;
                                     return;
                                 }
-                                if (Item == null)
-                                {
-                                    Network.Enqueue(new C.RemoveItem { Grid = GridType, UniqueID = GameScene.SelectedCell.Item.UniqueID, To = ItemSlot });
-
-                                    Locked = true;
-                                    GameScene.SelectedCell.Locked = true;
-                                    GameScene.SelectedCell = null;
-                                    return;
-                                }
-
-                                for (int x = 2; x < ItemArray.Length; x++)
-                                    if (ItemArray[x] == null)
-                                    {
-                                        Network.Enqueue(new C.RemoveItem { Grid = GridType, UniqueID = GameScene.SelectedCell.Item.UniqueID, To = x });
-
-                                        MirItemCell temp = x < GameScene.User.HeroBeltIdx ? GameScene.Scene.HeroBeltDialog.Grid[x] : GameScene.Scene.HeroInventoryDialog.Grid[x - GameScene.User.HeroBeltIdx];
-
-                                        if (temp != null) temp.Locked = true;
-                                        GameScene.SelectedCell.Locked = true;
-                                        GameScene.SelectedCell = null;
-                                        return;
-                                    }
-                                break;
+                                TransferToFreeSlot(to => new C.RemoveItem { Grid = GridType, UniqueID = GameScene.SelectedCell.Item.UniqueID, To = to });
+                                return;
                             #endregion
                             #region From Inventory
                             case MirGridType.Inventory:
@@ -1939,29 +1883,8 @@ namespace Client.MirControls
                                 }
 
 
-                                if (Item == null)
-                                {
-                                    Network.Enqueue(new C.TransferHeroItem { From = GameScene.SelectedCell.ItemSlot, To = ItemSlot });
-
-                                    Locked = true;
-                                    GameScene.SelectedCell.Locked = true;
-                                    GameScene.SelectedCell = null;
-                                    return;
-                                }
-
-                                for (int x = 2; x < ItemArray.Length; x++)
-                                    if (ItemArray[x] == null)
-                                    {
-                                        Network.Enqueue(new C.TransferHeroItem { From = GameScene.SelectedCell.ItemSlot, To = x });
-
-                                        MirItemCell temp = x < GameScene.User.HeroBeltIdx ? GameScene.Scene.HeroBeltDialog.Grid[x] : GameScene.Scene.HeroInventoryDialog.Grid[x - GameScene.User.HeroBeltIdx];
-
-                                        if (temp != null) temp.Locked = true;
-                                        GameScene.SelectedCell.Locked = true;
-                                        GameScene.SelectedCell = null;
-                                        return;
-                                    }
-                                break;
+                                TransferToFreeSlot(to => new C.TransferHeroItem { From = GameScene.SelectedCell.ItemSlot, To = to });
+                                return;
                                 #endregion
                         }
                         break;
