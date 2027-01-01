@@ -36,7 +36,8 @@ internal sealed class Program : Avalonia.Application
     internal static MirClass LocalClass;
     internal static string SaveDirectory;
     internal static string VerifySession, VerifyRoot;
-    internal static bool VerifyAccounts => VerifySession is "create" or "rejoin" or "equip" or "return-equip";
+    internal static bool VerifyWarehouse => VerifySession is "store" or "withdraw" or "return-withdraw";
+    internal static bool VerifyAccounts => VerifyWarehouse || VerifySession is "create" or "rejoin" or "equip" or "return-equip";
     private static string startupFailure;
     private static LocalWorld world;
     internal static LocalProfile Profile(MirClass job) => world?.Profile(job);
@@ -84,8 +85,8 @@ internal sealed class Program : Avalonia.Application
         int session = Array.IndexOf(args, "--verify-session");
         if (session >= 0)
         {
-            if (Verify == null || session + 1 == args.Length || args[session + 1] is not ("play" or "resume" or "reward" or "enter" or "leave" or "cave" or "hunt" or "return-hunt" or "revive" or "return-revive" or "switch" or "account" or "create" or "rejoin" or "equip" or "return-equip"))
-                throw new ArgumentException("--verify-session requires --verify <test directory> and play | resume | reward | enter | leave | cave | hunt | return-hunt | revive | return-revive | switch | account | create | rejoin | equip | return-equip.");
+            if (Verify == null || session + 1 == args.Length || args[session + 1] is not ("store" or "withdraw" or "return-withdraw" or "play" or "resume" or "reward" or "enter" or "leave" or "cave" or "hunt" or "return-hunt" or "revive" or "return-revive" or "switch" or "account" or "create" or "rejoin" or "equip" or "return-equip"))
+                throw new ArgumentException("--verify-session requires --verify <test directory> and play | resume | reward | enter | leave | cave | hunt | return-hunt | revive | return-revive | switch | account | create | rejoin | equip | return-equip | store | withdraw | return-withdraw.");
             VerifySession = args[session + 1];
             CheckRestrictedJobs = VerifySession == "create" && args.Contains("--verify-restricted-jobs");
         }

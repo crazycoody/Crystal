@@ -89,6 +89,9 @@ def main():
         run("rejoin-" + job, job, ["NEW_PLAYER_PASS rejoin " + job], session="rejoin", profile="accounts-" + job)
     run("equip", "Warrior", ["GEAR_PASS", "SAME_ACCOUNT_PASS"], session="equip", profile="accounts-Warrior")
     run("return-equip", "Warrior", ["EQUIPMENT_RESTORE_PASS"], session="return-equip", profile="accounts-Warrior")
+    for phase, marker in (("store", "SHARED_STORAGE_PASS"), ("withdraw", "WITHDRAW_PASS"),
+                          ("return-withdraw", "STORAGE_RESTORE_PASS")):
+        run(phase, "Warrior", [marker], session=phase, profile="accounts-Warrior")
     run("Warrior", "Warrior", ["BASIC_ATTACK_PASS hits=3 ", "HALF_MOON_PASS", "POTION_PASS", "MAP_SEARCH_PASS"])
     run("Wizard", "Wizard", ["HELP_PASS", "TRADE_PASS"])
     run("Taoist", "Taoist", ["QUEST_PASS"])

@@ -64,7 +64,7 @@ public partial class CMain
 
     private void VerifyEquipment(string name)
     {
-        const string other = "次行者";
+        const string other = WarehouseDonor;
         if (MirScene.ActiveScene is SelectScene select)
         {
             if (GameScene.User != null || MapControl.ObjectsList.Count != 0 || GameScene.SelectedCell != null ||

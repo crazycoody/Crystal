@@ -45,6 +45,7 @@ public partial class CMain
         if (!loginCaptured)
         {
             Network.Received += ObserveCreation;
+            if (Program.VerifyWarehouse) Network.Received += ObserveWarehouse;
             if (Program.VerifySession == "equip") Network.Received += ObserveEquipment;
             loginCaptured = true;
         }
@@ -56,6 +57,11 @@ public partial class CMain
         string name = "初行者" + (int)Expected;
         var gender = Expected is MirClass.Wizard or MirClass.Assassin ? MirGender.Female : MirGender.Male;
 
+        if (Program.VerifyWarehouse && step >= 8)
+        {
+            VerifyWarehouse(name);
+            return;
+        }
         if (inventoryRun && step >= 11)
         {
             VerifyEquipment(name);
@@ -143,10 +149,10 @@ public partial class CMain
                     break;
                 case 7:
                     if (!MirGraphics.Libraries.Loaded) return;
-                    if (Program.VerifySession == "return-equip")
+                    if (Program.VerifyWarehouse || Program.VerifySession == "return-equip")
                     {
                         if (select.Characters.Count != 2) throw new InvalidOperationException("Second character missing on restart.");
-                        SelectCharacter(select, name);
+                        SelectCharacter(select, Program.VerifySession == "store" ? WarehouseDonor : name);
                         AccountAdvance(8);
                         break;
                     }

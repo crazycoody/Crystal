@@ -35,6 +35,8 @@ Build/Crystal.app/Contents/MacOS/Client --local --database /path/to/Crystal.Data
 
 ### 野外战斗与练习
 
+比奇边界村仓库入口在 (307,627)。按 B 搜索坐标，进入后点击安东尼，选择「打开仓库」。按服务端提示设置或输入独立的仓库密码。左键选择背包或仓库中的物品，再点另一栏的空格。等待确认的格子不计入空位。同账号角色共享仓库，切换角色后按提示重新解锁。扩展页以服务端返回的开放状态和容量为准。
+
 正常本机世界保留 Jev 村落守卫和原始怪物刷新。按住左键行走，左键单击地上物品可沿短路线走到物品所在格，抵达后发起一次拾取请求。途中单击空地可取消，物品消失也会取消。脚下多件物品时可以重复按拾取键（默认 Tab）。服务器负责判定归属、容量和同格顺序。按 I 检查背包。角色栏金色进度条显示升级进度，详细数值可在角色状态页查看。
 
 要使用固定靶，可执行以下命令。在 Windows 包中给 Client/Client.exe 加同样的参数。练习模式默认不读写正常角色存档。
@@ -168,12 +170,14 @@ python3 Tests/check-patch.py Build/Crystal.app/Contents/MacOS/Client
 
 ### 用已安装资源验证
 
-以下脚本需要 Python 3.9 以上和已安装的客户端资源。传入实际的安装目录和 Jev 路径。脚本仅连接本机回环服，使用隔离目录，保留日志和测试存档。它检查图库抽样、本机账号注册与创角、首次进图与重登、职业限制、新角色穿脱初始装备、使用初始药品、同账号切换后重启核对物品、五职业练习、商店买卖、地图传送、四档分辨率、角色切换、快捷键、断线重连和复活重登。Windows 解压包内可直接运行同名脚本，将 --client 指向 Client/Client.exe。
+以下脚本需要 Python 3.9 以上和已安装的客户端资源。传入实际的安装目录和 Jev 路径。脚本仅连接本机回环服，使用隔离目录，保留日志和测试存档。它检查图库抽样、本机账号注册与创角、首次进图与重登、职业限制、新角色穿脱初始装备、使用初始药品、同账号切换后重启核对物品、仓库存取与跨角色重登、五职业练习、商店买卖、地图传送、四档分辨率、角色切换、快捷键、断线重连和复活重登。Windows 解压包内可直接运行同名脚本，将 --client 指向 Client/Client.exe。
 
 ~~~sh
 python3 Tests/check-live-assets.py --client Build/Crystal.app/Contents/MacOS/Client \
   --database ../Crystal.Database/Jev --assets "/Volumes/Games/Crystal" --offscreen
 ~~~
+
+仓库检查接续装备检查生成的测试账号。store 阶段让法师步行到仓库、设置测试密码、存入初始木剑，切回同账号战士后重新解锁并核对物品。withdraw 和 return-withdraw 分别在重启本机服后取回和再次核对木剑的唯一编号与数量。该流程针对仓库密码启用的 Jev 默认配置。
 
 脚本通过 --verify 和 --metrics-only 禁用自动截图，保留 FRAME 和 SPRITE_CACHE 日志。省略 --offscreen 可验证桌面窗口。本机服从 Jev/Maps 读取地图，地砖与角色从指定的 Data 读取。外部服优先使用安装目录里的 Map 或 Maps。
 

@@ -84,7 +84,7 @@ public partial class CMain
 
     void VerifyFrame()
     {
-        if (Program.LastError != null || Time > (Program.VerifySession is "cave" or "switch" ? 95000 : 45000) || (step >= 30 && Time > next + 6000))
+        if (Program.LastError != null || Time > (Program.VerifyWarehouse || Program.VerifySession is "cave" or "switch" ? 95000 : 45000) || (step >= 30 && Time > next + 6000))
         {
             Snapshot("failed");
             FailProbe(Program.LastError ?? $"Timeout at {MirScene.ActiveScene?.GetType().Name} {GameScene.User?.CurrentLocation} {MirControl.MouseControl?.GetType().Name}");
