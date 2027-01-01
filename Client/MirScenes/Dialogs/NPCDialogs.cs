@@ -3095,6 +3095,7 @@ namespace Client.MirScenes.Dialogs
         public override void Hide()
         {
             _storageUnlocked = false;
+            if (GameScene.SelectedCell?.Parent == this) GameScene.SelectedCell = null;
             base.Hide();
         }
 
@@ -3357,6 +3358,7 @@ namespace Client.MirScenes.Dialogs
                     grid.Visible = false;
             }
 #endif
+            ClearHiddenSelection();
 
             RentButton.Visible = false;
             LockedPage.Visible = false;
@@ -3401,7 +3403,14 @@ namespace Client.MirScenes.Dialogs
                     grid.Visible = true;
             }
 #endif
+            ClearHiddenSelection();
             StoragePasswordLabel.Visible = false;
+        }
+
+        private void ClearHiddenSelection()
+        {
+            if (GameScene.SelectedCell is { Visible: false } selected && selected.Parent == this)
+                GameScene.SelectedCell = null;
         }
 
         public MirItemCell GetCell(ulong id)
