@@ -37,10 +37,10 @@ try {
     }
     if (-not $SkipBuild) {
         & ./Client/Platform/build-windows.ps1
-        dotnet build Client/Client.csproj -c Release -f net8.0-windows7.0 -r win-x64 --no-self-contained
+        dotnet build Client/Client.csproj -p:UsedAvaloniaProducts= -c Release -f net8.0-windows7.0 -r win-x64 --no-self-contained
         if ($LASTEXITCODE) { throw 'Windows compatibility build failed' }
         foreach ($project in 'MacAssets','MacDrawing','MacHero','MacCreatures','MacInput','MacInventory','MacNetwork','MacShop','MacQuests','CombatDamage','ItemSecurity') {
-            dotnet run --project "Tests/$project" -c Release
+            dotnet run --project "Tests/$project" -c Release -p:UsedAvaloniaProducts=
             if ($LASTEXITCODE) { throw "$project failed" }
             if ($project -eq 'MacInventory') {
                 dotnet run --project Tests/MacInventory -c Release --no-build -- --library
