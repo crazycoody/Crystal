@@ -2,6 +2,7 @@
 using System.Drawing;
 using Client;
 using Client.MirControls;
+using Client.MirGraphics;
 using Client.MirObjects;
 using Client.MirScenes;
 using S = ServerPackets;
@@ -90,6 +91,35 @@ internal static class DamageTests
             DrawDistinct(monster, 2);
             CMain.Time += 1001;
             DrawDistinct(monster, 0);
+
+            MirLabel Live(MapObject target)
+            {
+                Send(target, -15);
+                DrawDistinct(target, 1);
+                var label = target.Damages[0].DamageLabel;
+                check(DXManager.ControlList.Contains(label), "Expected a rendered damage label.");
+                return label;
+            }
+            void Released(MapObject target, MirLabel label) =>
+                check(label.IsDisposed && !DXManager.ControlList.Contains(label) && target.Damages.Count == 0,
+                    "An actor left the map with a live damage label.");
+
+            var removed = Live(monster);
+            scene.MapControl.RemoveObject(monster);
+            check(!removed.IsDisposed, "Changing map cells must preserve active labels.");
+            monster.Remove();
+            Released(monster, removed);
+            var previous = Live(player);
+            scene.MapControl.ResetMap();
+            Released(player, previous);
+            check(MapControl.Objects[player.ObjectID] == player, "Map reset must keep the same user.");
+            var leaving = Live(player);
+            scene.MapControl.Dispose();
+            Released(player, leaving);
+            var pending = new MonsterObject(622) { DisplayRectangle = monster.DisplayRectangle };
+            var last = Live(pending);
+            scene.Dispose();
+            Released(pending, last);
         }
         finally
         {

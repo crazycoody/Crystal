@@ -184,7 +184,6 @@ namespace Client.MirObjects
 
         public MirLabel TempLabel;
 
-        public static List<MirLabel> DamageLabelList = new List<MirLabel>();
         public List<Damage> Damages = new List<Damage>();
 
         protected Point GlobalDisplayLocationOffset
@@ -219,6 +218,7 @@ namespace Client.MirObjects
             if (this == User.NextMagicObject)
                 User.ClearMagic();
 
+            ClearDamages();
             MapControl.Objects.Remove(ObjectID);
             MapControl.ObjectsList.Remove(this);
             GameScene.Scene.MapControl.RemoveObject(this);
@@ -502,6 +502,12 @@ namespace Client.MirObjects
             Draw();
             DXManager.SetBlend(false);
         }
+        internal void ClearDamages()
+        {
+            foreach (var damage in Damages) damage.DamageLabel?.Dispose();
+            Damages.Clear();
+        }
+
         internal void RemoveExpiredDamages()
         {
             for (int i = Damages.Count - 1; i >= 0; i--)

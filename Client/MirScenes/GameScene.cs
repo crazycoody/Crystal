@@ -3157,7 +3157,7 @@ namespace Client.MirScenes
 #if PORTABLE
         internal static void ClearSession(bool disconnected)
         {
-            MapControl.ObjectsList.Clear();
+            MapControl.ClearObjects();
             MapObject.ResetTargets();
             Array.Clear(Refine);
             Array.Clear(GuildStorage);
@@ -10207,8 +10207,7 @@ namespace Client.MirScenes
                 if (Scene == this)
                 {
                     CMain.ResetKeys();
-                    MapControl.Objects.Clear();
-                    MapControl.ObjectsList.Clear();
+                    MapControl.ClearObjects();
                     MapObject.ResetTargets();
                 }
 #endif
@@ -10467,6 +10466,14 @@ namespace Client.MirScenes
         }
 #endif
 
+        internal static void ClearObjects()
+        {
+            // Damage labels are drawn by their actor, outside the map control tree.
+            foreach (var actor in ObjectsList) actor.ClearDamages();
+            Objects.Clear();
+            ObjectsList.Clear();
+        }
+
         public void ResetMap()
         {
             AutoPath = false;
@@ -10482,8 +10489,7 @@ namespace Client.MirScenes
                 for (var i = ObjectsList.Count - 1; i >= 0; i--)
                     ObjectsList[i]?.Remove();
 
-            Objects.Clear();
-            ObjectsList.Clear();
+            ClearObjects();
             Effects.Clear();
             Doors.Clear();
 
@@ -12409,7 +12415,7 @@ namespace Client.MirScenes
         {
             if (disposing)
             {
-                Objects.Clear();
+                ClearObjects();
 
                 MapButtons = 0;
                 MouseLocation = Point.Empty;

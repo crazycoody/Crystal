@@ -100,7 +100,6 @@ internal static class SessionCleanup
 
     private static void ClearWorld(bool disconnected)
     {
-        MapControl.Objects.Clear();
         MapControl.Effects.Clear();
         MapControl.AutoHit = MapControl.AutoRun = MapControl.AwakeningAction = false;
         MapControl.MapButtons = MouseButtons.None;
@@ -112,9 +111,7 @@ internal static class SessionCleanup
         DelayedExplosionEffect.effectlist.Clear();
         TrackableEffect.effectlist.Clear();
         foreach (var label in MapObject.LabelList.ToArray()) label.Dispose();
-        foreach (var label in MapObject.DamageLabelList.ToArray()) label.Dispose();
         MapObject.LabelList.Clear();
-        MapObject.DamageLabelList.Clear();
     }
 
     private static void ClearDialogs()
