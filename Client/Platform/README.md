@@ -148,6 +148,25 @@ Build/Crystal.app/Contents/MacOS/Client --server 127.0.0.1:7000 --assets /path/t
 
 ## 验收
 
+### 独立运行检查
+
+Windows 在仓库根目录运行以下命令，会构建两个目标、执行单元测试、启动五次客户端并验证本地补丁功能。解压后的 Windows 包也能运行同一脚本，路径改为 ./check-windows.ps1，自动跳过源码构建。需要 Python 3.9 以上。
+
+~~~powershell
+./Tests/check-windows.ps1 -PortableOnly
+~~~
+
+macOS 发布后可单独运行以下 Python 脚本。Windows 把程序路径换成发布包中的 Client/Client.exe。
+
+~~~sh
+python3 Tests/check-portable.py --client Build/Crystal.app/Contents/MacOS/Client
+python3 Tests/check-patch.py Build/Crystal.app/Contents/MacOS/Client
+~~~
+
+check-portable.py 默认离屏运行，加 --desktop 可检查桌面窗口。脚本每次新建临时目录，通过 --verify-session smoke 启动发布包内的回环服，复用测试服生成的 64×64 地图、独立练习角色和测试画面。该地图在验收时固定为白天，不影响正常服。脚本检查技能生效、服务端回包、选角及战斗帧、角色状态和存档隔离。正式账号、Jev 及已安装图库仍需单独验收。
+
+### 常规回归
+
 ```sh
 Tests/check-client.sh
 Tests/check-client.sh --verify ../Crystal.Database/Jev

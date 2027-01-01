@@ -36,6 +36,7 @@ internal sealed class Program : Avalonia.Application
     internal static MirClass LocalClass;
     internal static string SaveDirectory;
     internal static string VerifySession, VerifyRoot;
+    internal static bool VerifySmoke => VerifySession == "smoke";
     internal static bool VerifyWarehouse => VerifySession is "store" or "withdraw" or "return-withdraw";
     internal static bool VerifyAccounts => VerifyWarehouse || VerifySession is "create" or "rejoin" or "equip" or "return-equip";
     private static string startupFailure;
@@ -85,8 +86,8 @@ internal sealed class Program : Avalonia.Application
         int session = Array.IndexOf(args, "--verify-session");
         if (session >= 0)
         {
-            if (Verify == null || session + 1 == args.Length || args[session + 1] is not ("store" or "withdraw" or "return-withdraw" or "play" or "resume" or "reward" or "enter" or "leave" or "cave" or "hunt" or "return-hunt" or "revive" or "return-revive" or "switch" or "account" or "create" or "rejoin" or "equip" or "return-equip"))
-                throw new ArgumentException("--verify-session requires --verify <test directory> and play | resume | reward | enter | leave | cave | hunt | return-hunt | revive | return-revive | switch | account | create | rejoin | equip | return-equip | store | withdraw | return-withdraw.");
+            if (Verify == null || session + 1 == args.Length || args[session + 1] is not ("smoke" or "store" or "withdraw" or "return-withdraw" or "play" or "resume" or "reward" or "enter" or "leave" or "cave" or "hunt" or "return-hunt" or "revive" or "return-revive" or "switch" or "account" or "create" or "rejoin" or "equip" or "return-equip"))
+                throw new ArgumentException("--verify-session requires --verify <test directory> and play | resume | reward | enter | leave | cave | hunt | return-hunt | revive | return-revive | switch | account | create | rejoin | equip | return-equip | store | withdraw | return-withdraw | smoke.");
             VerifySession = args[session + 1];
             CheckRestrictedJobs = VerifySession == "create" && args.Contains("--verify-restricted-jobs");
         }
@@ -96,9 +97,12 @@ internal sealed class Program : Avalonia.Application
             Directory.CreateDirectory(Verify);
             AssetManager.SetStore(Path.Combine(VerifyRoot, "profile", "AssetStore"));
         }
+        if (VerifySmoke && args.Any(arg => arg is "--database" or "--choose-database" or "--assets"
+            or "--asset-store" or "--manage-assets"))
+            throw new ArgumentException("Smoke tests use only the generated test environment.");
         Database = Option("--database") ?? Environment.GetEnvironmentVariable("CRYSTAL_DATABASE");
         var home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Crystal");
-        var data = Option("--assets") ?? Environment.GetEnvironmentVariable("CRYSTAL_ASSETS");
+        var data = VerifySmoke ? null : Option("--assets") ?? Environment.GetEnvironmentVariable("CRYSTAL_ASSETS");
         if (args.LastOrDefault() == "--assets" || (!string.IsNullOrWhiteSpace(data) && !Directory.Exists(data)))
         {
             Console.Error.WriteLine($"--assets requires an existing client folder or Data directory. {data}");
@@ -178,13 +182,13 @@ internal sealed class Program : Avalonia.Application
         if (Local)
         {
             Worlds = new WorldDirectory(working);
-            if (Database == null && Worlds.Saved is { } saved)
+            if (!VerifySmoke && Database == null && Worlds.Saved is { } saved)
             {
                 Database = saved;
                 if (Verify != null) Console.WriteLine("DATABASE_PROFILE " + saved);
             }
         }
-        Database = WorldDirectory.Normalize(Database) ??
+        Database = VerifySmoke ? null : WorldDirectory.Normalize(Database) ??
             WorldDirectory.Discover(Environment.CurrentDirectory, AppContext.BaseDirectory);
         if (Local && (Verify == null || chooseDatabase))
         {
@@ -203,7 +207,7 @@ internal sealed class Program : Avalonia.Application
         // external login UI. It cannot be combined with --server.
         if (VerifySession == "account") Local = false;
         QuickPlay = Local && (legacy || Training || (Verify != null && !VerifyAccounts));
-        if (Local && !temporary && (Verify == null || VerifySession != null))
+        if (Local && !temporary && !VerifySmoke && (Verify == null || VerifySession != null))
             SaveDirectory = Path.Combine(working, "Saves", QuickPlay ? "Jev" : "Jev-Accounts");
         Directory.CreateDirectory(working);
         Environment.CurrentDirectory = Path.GetFullPath(working);
@@ -249,7 +253,7 @@ internal sealed class Program : Avalonia.Application
             try
             {
                 startupFailure = null;
-                Database = WorldDirectory.Require(Database);
+                if (!VerifySmoke) Database = WorldDirectory.Require(Database);
                 world = new LocalWorld();
                 Settings.Port = await world.Start(Database, SaveDirectory);
                 Settings.IPAddress = "127.0.0.1";

@@ -64,6 +64,18 @@ public partial class CMain
     }
     void Snapshot(string name)
     {
+        if (Program.VerifySmoke && name is "scene" or "skill")
+        {
+            // Ignore the HUD. Check the playfield where the hero and targets
+            // should be visible, even on a runner without a physical display.
+            var frame = MirGraphics.DXManager.FrameBuffer;
+            var colours = new HashSet<uint>();
+            for (int y = frame.Height / 2 - 84; y < frame.Height / 2 + 24; y += 2)
+                for (int x = frame.Width / 2 - 40; x < frame.Width / 2 + 80; x += 2)
+                    colours.Add((uint)frame.GetPixel(x, y));
+            if (colours.Count < 32) throw new InvalidDataException($"Blank playfield at {name}");
+            Console.WriteLine($"PLAYFIELD_PASS {name} colours={colours.Count}");
+        }
         if (Program.MetricsOnly)
         {
             var cache = MirGraphics.DXManager.TextureList;
@@ -219,9 +231,13 @@ public partial class CMain
             VerifyRestore(scene,me);
             return;
         }
+        Point start = Program.VerifySmoke ? new Point(32,32) : new Point(288,616);
         if (step == 0)
         {
-            if (scene.MapControl.Width != 700 || me.CurrentLocation != new Point(288,616)) return;
+            if (scene.MapControl.Width != (Program.VerifySmoke ? 64 : 700) || me.CurrentLocation != start) return;
+            if (Program.VerifySmoke && (Path.GetFileNameWithoutExtension(scene.MapControl.FileName) != "MacWorld" ||
+                !File.Exists(scene.MapControl.FileName) || Program.SaveDirectory != null || !Program.TestArtwork))
+                throw new InvalidOperationException("Unexpected test fixture or persistent save.");
             if (!picked || me.Class != Expected || !me.HasClassWeapon || me.GetMagic(Professions.FirstSkill(Expected))?.Key != 1)
                 throw new InvalidOperationException($"Unexpected profession, weapon or skill for {me.Name} {me.Class} {me.Weapon}");
             Console.WriteLine($"ROSTER_PASS {me.Name} {me.Class} F1={Professions.FirstSkill(me.Class)}");
@@ -282,7 +298,7 @@ public partial class CMain
                     }
                     else if (!cast || (Expected == MirClass.Taoist ? !healed : hits == 0 || !flightCaptured)) return;
                     Console.WriteLine($"CLASS_SKILL_PASS {me.Class} hits={hits} hp={initialHP}->{me.HP} mp={mana}->{me.MP}");
-                    if (Expected is MirClass.Wizard or MirClass.Archer or MirClass.Taoist)
+                    if (!Program.VerifySmoke && Expected is (MirClass.Wizard or MirClass.Archer or MirClass.Taoist))
                     {
                         Network.Received -= Observe;
                         Network.Received += ObserveWorld;
@@ -311,7 +327,7 @@ public partial class CMain
                 Advance(0);
                 break;
             case 3:
-                if (me.CurrentLocation.Y != 615) return;
+                if (me.CurrentLocation.Y != start.Y - 1) return;
                 Release();
                 Advance(800);
                 break;
@@ -325,7 +341,7 @@ public partial class CMain
                 Advance(0);
                 break;
             case 6:
-                if (me.CurrentLocation.Y != 616) return;
+                if (me.CurrentLocation.Y != start.Y) return;
                 Release();
                 Advance(800);
                 break;
@@ -363,6 +379,13 @@ public partial class CMain
                 if (!scene.InventoryDialog.Visible) return;
                 Snapshot("inventory");
                 Click(scene.InventoryDialog.CloseButton);
+                if (Program.VerifySmoke)
+                {
+                    if (scene.InventoryDialog.Visible) throw new InvalidOperationException("Inventory did not close.");
+                    step = 14;
+                    next = Time + 200;
+                    break;
+                }
                 Key(Keys.B);
                 Advance(450);
                 break;
@@ -418,6 +441,11 @@ public partial class CMain
             case 17:
                 if (me.MP >= mana) return;
                 Console.WriteLine($"HALF_MOON_PASS MP {mana} -> {me.MP}");
+                if (Program.VerifySmoke)
+                {
+                    Passed(me);
+                    break;
+                }
                 Advance(1400);
                 break;
             case 18:

@@ -10,5 +10,7 @@ Crystal · Windows x64
 
 本机账号存档在 %LOCALAPPDATA%\Crystal\Local\Saves\Jev-Accounts。使用 Client\Client.exe --legacy 可继续同级 Jev 目录里的旧五角色存档。不要把存档放进数据库目录。更多选项和外部服务器连接方法请看 README.md。
 
+没有外部图库或 Jev 时，可在解压目录打开 PowerShell，执行 ./check-windows.ps1 -PortableOnly。需要 Python 3.9 以上。程序使用临时测试地图和内置练习角色，检查五职业操作、渲染和补丁流程，不打开正常存档。要检查原生窗口，可另行运行 python check-portable.py --client Client/Client.exe --desktop。
+
 使用现有图库做回归测试时，在解压目录打开 PowerShell，按本机情况替换路径。需要 Python 3.9 以上。只连接本机测试服，使用独立测试存档，保留运行日志，不保存截图。
 python check-live-assets.py --client Client/Client.exe --database "D:\Crystal.Database\Jev" --assets "D:\Crystal" --offscreen

@@ -175,6 +175,8 @@ static int Run(string binary, ushort port, bool watchInput, string? database, Wo
             {
                 string[] profiles = mode == WorldMode.Normal ? ["ACCOUNTS"] : DescribeProfiles(world).ToArray();
                 save?.Commit(File.ReadAllBytes(Envir.AccountPath));
+                if (watchInput && database == null && mode == WorldMode.Verify)
+                    Console.WriteLine("FIXTURE_ROOT " + Environment.CurrentDirectory);
                 foreach (string line in profiles) Console.WriteLine(line);
                 Console.WriteLine($"READY {endpoint}");
                 Volatile.Write(ref ready, true);
@@ -413,6 +415,9 @@ static void AddTrainingTargets(Envir world, MapInfo map, Point spawn)
 static void Seed(Envir world, string? database, WorldMode mode, LocalSave? save)
 {
     MapInfo map = database == null ? CreateMap(world) : LoadJev(world, database, mode);
+    // Fix lighting only in the generated verification room so frame checks
+    // are independent of local time. Jev and normal training keep their lighting.
+    if (database == null && mode == WorldMode.Verify) map.Light = LightSetting.Day;
     bool restored = save?.Restore() ?? false;
     if (mode == WorldMode.Legacy && !restored)
         throw new InvalidDataException("未找到已有的五角色存档。");

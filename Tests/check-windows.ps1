@@ -1,6 +1,7 @@
 param(
     [string]$Database = '../Crystal.Database/Jev',
     [switch]$SkipBuild,
+    [switch]$PortableOnly,
     [switch]$CheckRoutes,
     [switch]$CheckHunt,
     [switch]$CheckRevive,
@@ -11,6 +12,10 @@ param(
 $ErrorActionPreference = 'Stop'
 # Explicit paths are relative to the caller. The default follows the source
 # checkout or the unpacked package, even when invoked from elsewhere.
+if ($PortableOnly -and ($PSBoundParameters.ContainsKey('Database') -or $CheckRoutes -or $CheckHunt -or
+    $CheckRevive -or $CheckPartialAssets -or $CheckInstalledAssets -or $CheckSaves)) {
+    throw 'Run -PortableOnly separately from the Jev tests.'
+}
 if ($PSBoundParameters.ContainsKey('Database')) {
     $Database = (Resolve-Path -LiteralPath $Database).Path
 }
@@ -43,12 +48,21 @@ try {
             }
         }
     }
-    $data = (Resolve-Path -LiteralPath $Database).Path
     $root = if ($package) { $PSScriptRoot } else { Join-Path $PWD 'Build/Crystal-win-x64' }
     $results = if ($package) { [System.IO.Path]::GetTempPath() } else { Join-Path $PWD 'Build' }
     $exe = Join-Path $root 'Client/Client.exe'
     $resultDir = Join-Path $results ('win-verify-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $resultDir | Out-Null
+    if ($PortableOnly) {
+        $python = (Get-Command python -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+        & $python (Join-Path $PSScriptRoot 'check-portable.py') --client $exe --results $resultDir
+        if ($LASTEXITCODE) { throw "Portable client check failed in $resultDir" }
+        & $python (Join-Path $PSScriptRoot 'check-patch.py') $exe
+        if ($LASTEXITCODE) { throw 'Synthetic patch regression failed' }
+        Write-Host "Windows package passed without external assets. Frames in $resultDir"
+        return
+    }
+    $data = (Resolve-Path -LiteralPath $Database).Path
     foreach ($job in 'Warrior','Wizard','Taoist','Assassin','Archer') {
         $dest = Join-Path $resultDir $job
         $process = Start-Process -FilePath $exe -PassThru -Wait `

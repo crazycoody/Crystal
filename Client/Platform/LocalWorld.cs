@@ -57,8 +57,13 @@ internal sealed class LocalWorld : IDisposable
             RedirectStandardOutput = true,
             StandardOutputEncoding = Encoding.UTF8,
             RedirectStandardInput = true,
-            ArgumentList = { Environment.ProcessPath, "0", "--stdio", "--database", database }
+            ArgumentList = { Environment.ProcessPath, "0", "--stdio" }
         };
+        if (!Program.VerifySmoke)
+        {
+            start.ArgumentList.Add("--database");
+            start.ArgumentList.Add(database);
+        }
         if (saveDirectory != null)
         {
             start.ArgumentList.Add("--save-dir");
@@ -85,6 +90,13 @@ internal sealed class LocalWorld : IDisposable
         {
             if (line.StartsWith("ERROR ")) throw new IOException(line[6..]);
             if (line == "ACCOUNTS") accountServer = true;
+            if (Program.VerifySmoke && line.StartsWith("FIXTURE_ROOT ", StringComparison.Ordinal))
+            {
+                string root = line["FIXTURE_ROOT ".Length..];
+                if (!Path.IsPathFullyQualified(root) || !File.Exists(Path.Combine(root, "Maps", "MacWorld.map")))
+                    throw new InvalidDataException("Missing generated test map.");
+                Program.Database = root;
+            }
             if (line.StartsWith("PROFILE "))
             {
                 var profile = LocalProfile.Parse(line);
@@ -93,6 +105,8 @@ internal sealed class LocalWorld : IDisposable
             if (line.StartsWith("READY ") && IPEndPoint.TryParse(line[6..],out var endpoint)
                 && IPAddress.IsLoopback(endpoint.Address))
             {
+                if (Program.VerifySmoke && Program.Database == null)
+                    throw new InvalidDataException("The local server did not provide the test map.");
                 if (accountServer != accounts || (accounts && profiles.Count != 0))
                     throw new InvalidDataException("本机服账号模式不匹配，请检查应用包版本。");
                 if (!accounts && profiles.Count != Enum.GetValues<MirClass>().Length)
