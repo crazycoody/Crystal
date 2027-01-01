@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 
@@ -55,6 +56,8 @@ def main():
             flags.extend(["--verify-session", session])
         if session == "switch":
             flags.append("--verify-display")
+            if sys.platform == "darwin":
+                markers = [*markers, "WHEEL_PASS", "COMMAND_PASS"]
         text = execute(name, flags, ["ORIGINAL_CLIENT_PASS ", *markers])
         if session in ("create", "rejoin") or name == "Warrior":
             # Observe actual sprite submissions, not just header reads or cached textures.

@@ -136,15 +136,23 @@ namespace Client
                 SaveError(ex.ToString());
             }
         }
-        public static void CMain_KeyUp(object sender, KeyEventArgs e)
+#if PORTABLE
+        internal static bool ReleaseKey(KeyEventArgs e)
         {
             UpdateKeys(e, false);
+            return captured.Remove(e.KeyCode);
+        }
+#endif
+        public static void CMain_KeyUp(object sender, KeyEventArgs e)
+        {
 #if PORTABLE
-            if (captured.Remove(e.KeyCode))
+            if (ReleaseKey(e))
             {
                 e.Handled = true;
                 return;
             }
+#else
+            UpdateKeys(e, false);
 #endif
             foreach (KeyBind KeyCheck in CMain.InputKeys.Keylist)
             {

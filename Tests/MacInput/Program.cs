@@ -50,6 +50,30 @@ void CheckInput()
     Check(editor.CaretIndex == 4 && editor.SelectionLength == 0, "Caret failed to move to end.");
     editor.KeyPress += (_, e) => e.Handled = e.KeyChar == '\r';
     Check(PressEnter(editor), "Handled Enter bubbled through the editor.");
+    if (OperatingSystem.IsMacOS())
+    {
+        int downs = 0, ups = 0;
+        editor.KeyDown += (_, _) => downs++;
+        editor.KeyUp += (_, _) => ups++;
+        void Stroke(A.Key key, A.KeyModifiers modifiers, bool down)
+        {
+            editor.RaiseEvent(new A.KeyEventArgs { Key = key, KeyModifiers = modifiers,
+                RoutedEvent = down ? A.InputElement.KeyDownEvent : A.InputElement.KeyUpEvent });
+        }
+        Stroke(A.Key.LWin, A.KeyModifiers.Meta, true);
+        Stroke(A.Key.F8, A.KeyModifiers.Meta, true);
+        Stroke(A.Key.LWin, A.KeyModifiers.None, false);
+        Stroke(A.Key.F8, A.KeyModifiers.None, false);
+        Check(downs == 0 && ups == 0, "Command shortcut leaked through the text editor.");
+        Stroke(A.Key.F8, A.KeyModifiers.None, true);
+        Stroke(A.Key.F8, A.KeyModifiers.None, false);
+        Check(downs == 1 && ups == 1, "Plain key lost after Command release.");
+        Stroke(A.Key.F8, A.KeyModifiers.Meta, true);
+        GameInput.ResetCommands();
+        Stroke(A.Key.F8, A.KeyModifiers.None, true);
+        Stroke(A.Key.F8, A.KeyModifiers.None, false);
+        Check(downs == 2 && ups == 2, "Lost focus left Command suppression active.");
+    }
 }
 
 static bool PressEnter(TextBox editor)

@@ -69,6 +69,11 @@ public sealed class TextBox : UI.TextBox
 
     protected override void OnKeyDown(A.KeyEventArgs e)
     {
+        if (GameInput.IsCommand(e, true))
+        {
+            base.OnKeyDown(e);
+            return;
+        }
         var key = GameInput.Translate(e);
         KeyDown?.Invoke(this, key);
         if (!key.Handled && GameInput.ControlCharacter(key.KeyCode) is char value)
@@ -95,6 +100,11 @@ public sealed class TextBox : UI.TextBox
 
     protected override void OnKeyUp(A.KeyEventArgs e)
     {
+        if (GameInput.IsCommand(e, false))
+        {
+            base.OnKeyUp(e);
+            return;
+        }
         var key = GameInput.Translate(e);
         KeyUp?.Invoke(this, key);
         if (key.Handled) e.Handled = true;

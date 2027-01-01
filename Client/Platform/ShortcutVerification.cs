@@ -36,11 +36,23 @@ public partial class CMain
         int middle = chat.LineCount;
         chat.StartIndex = middle;
         chat.Update();
+        if (OperatingSystem.IsMacOS())
+        {
+            PageUp(AI.KeyModifiers.Meta, false);
+            if (chat.StartIndex != middle) throw new InvalidOperationException("Command+PageUp scrolled game chat.");
+            Window.RaiseEvent(new AI.KeyEventArgs { Key = AI.Key.PageUp, KeyModifiers = AI.KeyModifiers.Control,
+                RoutedEvent = AI.InputElement.KeyDownEvent });
+            if (!SpellTargetLock) throw new InvalidOperationException("Ctrl+PageUp failed to lock.");
+            Window.RaiseEvent(new AI.KeyEventArgs { Key = AI.Key.PageUp,
+                KeyModifiers = AI.KeyModifiers.Meta | AI.KeyModifiers.Control, RoutedEvent = AI.InputElement.KeyUpEvent });
+            if (SpellTargetLock) throw new InvalidOperationException("Command release left targeting locked.");
+        }
         PageUp(AI.KeyModifiers.Control, true);
         if (chat.StartIndex != middle) throw new InvalidOperationException("Bound Page Up also scrolled chat.");
         PageUp(AI.KeyModifiers.None, false);
         if (chat.StartIndex != 0) throw new InvalidOperationException("Unbound Page Up failed to scroll chat.");
         PageUp(AI.KeyModifiers.Control, true);
+        if (OperatingSystem.IsMacOS()) Console.WriteLine("COMMAND_PASS capture, chat and lock release");
         Console.WriteLine("CHAT_SHORTCUT_PASS Ctrl+PageUp lock, PageUp scroll");
     }
 
@@ -72,6 +84,14 @@ public partial class CMain
                 {
                     Click(row.CurrentBindButton);
                     if (panel.WaitingForBind != row.KeyBind) throw new InvalidOperationException("Key capture did not start.");
+                    if (OperatingSystem.IsMacOS())
+                    {
+                        Window.RaiseEvent(new AI.KeyEventArgs { Key = AI.Key.C, KeyModifiers = AI.KeyModifiers.Meta,
+                            RoutedEvent = AI.InputElement.KeyDownEvent });
+                        Window.RaiseEvent(new AI.KeyEventArgs { Key = AI.Key.C, RoutedEvent = AI.InputElement.KeyUpEvent });
+                        if (panel.WaitingForBind != row.KeyBind)
+                            throw new InvalidOperationException("Command+C was captured as a game binding.");
+                    }
                     Press(key | Keys.Control);
                     CMain_KeyUp(this, new KeyEventArgs(Keys.ControlKey));
                     if (panel.StatusWarning || panel.WaitingForBind != null || row.KeyBind.Key != key || row.KeyBind.RequireCtrl != 1)

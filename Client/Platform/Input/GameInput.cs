@@ -176,6 +176,26 @@ public static class GameInput
             _ => Enum.TryParse<Keys>(key.ToString(), true, out var mapped) ? mapped : Keys.None
         });
 
+    // Native editors and the window share this state: focus and Command may
+    // change before the corresponding release reaches the other control.
+    private static readonly HashSet<A.Key> commandKeys = new();
+    internal static void ResetCommands() => commandKeys.Clear();
+
+    internal static bool IsCommand(A.KeyEventArgs e, bool down)
+    {
+        if (!OperatingSystem.IsMacOS()) return false;
+        bool command = (e.KeyModifiers & A.KeyModifiers.Meta) != 0 || e.Key is A.Key.LWin or A.Key.RWin;
+        if (down)
+        {
+            if (command) commandKeys.Add(e.Key);
+            return command || commandKeys.Contains(e.Key);
+        }
+        if (!commandKeys.Remove(e.Key) && !command) return false;
+        // Release an already-held game binding, but never fire a KeyUp action.
+        CMain.ReleaseKey(Translate(e));
+        return true;
+    }
+
     public static KeyEventArgs Translate(A.KeyEventArgs e)
     {
         Keys modifiers = Keys.None;

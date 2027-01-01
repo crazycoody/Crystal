@@ -102,6 +102,7 @@ public partial class CMain
         {
             held = MouseButtons.None;
             wheelInput.Reset();
+            GameInput.ResetCommands();
         };
         view.PointerExited += (_, _) => wheelInput.Reset();
         view.PointerCaptureLost += (_, _) =>
@@ -148,8 +149,8 @@ public partial class CMain
         view.PointerWheelChanged += (_, e) => DispatchWheel(Mouse(e, held), e.Delta.Y);
         Window.KeyDown += (_, e) =>
         {
+            if (e.Handled || ActiveControl != null || e.Source is TextBox || GameInput.IsCommand(e, true)) return;
             var args = GameInput.Translate(e);
-            if (e.Handled || ActiveControl != null) return;
             // The original boxes consume KeyDown but act on KeyPress. Only bridge
             // the event if it reaches the top box through Crystal's normal dispatch.
             // A binding capture or another handler can intercept it before then.
@@ -169,8 +170,8 @@ public partial class CMain
         };
         Window.KeyUp += (_, e) =>
         {
-            var args = GameInput.Translate(e);
-            if (ActiveControl == null) CMain_KeyUp(this, args);
+            if (ActiveControl != null || e.Source is TextBox || GameInput.IsCommand(e, false)) return;
+            CMain_KeyUp(this, GameInput.Translate(e));
         };
         Window.TextInput += (_, e) =>
         {
