@@ -10,7 +10,7 @@ using static Client.Platform.Graphics.DialogArt;
 namespace Client.Platform.Graphics;
 
 // Preserve Crystal's stat, socket, requirement, binding and story labels.
-// Only the player's own bag, belt and equipment have these actions.
+// Keep action prompts scoped to the player's own items and visible personal storage.
 internal sealed class InventoryHint : MirControl
 {
     private readonly MirItemCell cell;
@@ -31,6 +31,12 @@ internal sealed class InventoryHint : MirControl
             if (index < user.BeltIdx) return scene.BeltDialog.Grid[index];
             int slot = index - user.BeltIdx;
             return (uint)slot < scene.InventoryDialog.Grid.Length ? scene.InventoryDialog.Grid[slot] : null;
+        }
+        if (scene.StorageDialog is { Visible: true } storage)
+        {
+            int stored = Array.IndexOf(GameScene.Storage, item);
+            if ((uint)stored < storage.Grid.Length && storage.Grid[stored].Visible)
+                return storage.Grid[stored];
         }
         if (scene.CharacterDialog?.Grid is not { } gear) return null;
         int worn = Array.IndexOf(user.Equipment, item);
@@ -96,6 +102,18 @@ internal sealed class InventoryHint : MirControl
                 : L("右键取消丢弃模式", "Right-click to cancel discard mode");
         }
         if (GameScene.SelectedCell == cell) return L("选择放置位置", "Select a destination");
+        if (cell.GridType == MirGridType.Storage)
+        {
+            if (GameScene.SelectedCell?.GridType is MirGridType.Inventory or MirGridType.Equipment)
+                return L("单击存入仓库", "Click to deposit");
+            if (GameScene.SelectedCell?.GridType == MirGridType.Storage)
+                return L("单击移至此处", "Click to move here");
+            if (equipment && !GameScene.User.Fishing && (!GameScene.User.RidingMount || item.Info.Type == ItemType.Torch))
+                return L("点选后放入背包取回  ·  右键装备", "Move to bag to withdraw  ·  Right-click to equip");
+            return L("单击选择，再点背包格取回", "Click, then click a bag slot to withdraw");
+        }
+        if (cell.GridType == MirGridType.Inventory && GameScene.SelectedCell?.GridType == MirGridType.Storage)
+            return L("单击取回仓库物品", "Click to withdraw");
         if (GameScene.User.Fishing) return L("请先结束钓鱼", "Stop fishing first");
         if (GameScene.User.RidingMount && item.Info.Type is not (ItemType.Scroll or ItemType.Potion or ItemType.Torch))
             return L("请先下马", "Dismount first");

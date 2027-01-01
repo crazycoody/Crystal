@@ -2893,6 +2893,9 @@ namespace Client.MirScenes.Dialogs
         public MirButton Storage1Button, Storage2Button, RentButton, ProtectButton, CloseButton;
         public MirImageControl LockedPage;
         public MirLabel RentalLabel, StoragePasswordLabel;
+#if PORTABLE
+        internal StorageArt View { get; }
+#endif
         private bool _storageUnlocked;
         private bool _pendingOpenAfterPasswordSet;
         private bool _forcingPasswordSetup;
@@ -3045,6 +3048,9 @@ namespace Client.MirScenes.Dialogs
                         Grid[idx].Visible = false;
                 }
             }
+#if PORTABLE
+            View = new StorageArt(this, TitleLabel);
+#endif
         }
 
         public override void Show()
@@ -3340,6 +3346,9 @@ namespace Client.MirScenes.Dialogs
             Storage2Button.Index = 746;
             Storage2Button.HoverIndex = 746;
 
+#if PORTABLE
+            View.SetPage(false);
+#else
             foreach (var grid in Grid)
             {
                 if (grid.ItemSlot < Globals.StorageGridSize)
@@ -3347,6 +3356,7 @@ namespace Client.MirScenes.Dialogs
                 else
                     grid.Visible = false;
             }
+#endif
 
             RentButton.Visible = false;
             LockedPage.Visible = false;
@@ -3369,7 +3379,7 @@ namespace Client.MirScenes.Dialogs
             {
                 RentButton.Visible = true;
                 LockedPage.Visible = false;
-                RentalLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ExpandedStorageExpiresOn) + GameScene.User.ExpandedStorageExpiryTime.ToString();
+                RentalLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ExpandedStorageExpiresOn) + " " + GameScene.User.ExpandedStorageExpiryTime.ToString("g");
                 RentalLabel.ForeColour = Color.White;
             }
             else
@@ -3380,6 +3390,9 @@ namespace Client.MirScenes.Dialogs
                 LockedPage.Visible = true;
             }
 
+#if PORTABLE
+            View.SetPage(true);
+#else
             foreach (var grid in Grid)
             {
                 if (grid.ItemSlot < Globals.StorageGridSize || !GameScene.User.HasExpandedStorage)
@@ -3387,6 +3400,7 @@ namespace Client.MirScenes.Dialogs
                 else
                     grid.Visible = true;
             }
+#endif
             StoragePasswordLabel.Visible = false;
         }
 

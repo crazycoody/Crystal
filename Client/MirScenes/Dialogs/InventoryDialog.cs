@@ -410,7 +410,7 @@ namespace Client.MirScenes.Dialogs
             if (scene?.ItemLabel is InventoryHint hint) hint.Refresh();
             // A move or equip reply can populate an empty cell under a stationary pointer.
             if (scene is { ItemLabel: null } && MouseControl is MirItemCell { Visible: true, IsDisposed: false } source &&
-                source.GridType is MirGridType.Inventory or MirGridType.Equipment &&
+                source.GridType is MirGridType.Inventory or MirGridType.Equipment or MirGridType.Storage &&
                 source.IsMouseOver(CMain.MPoint) && source.Item is { } item && InventoryHint.FindCell(scene, item) == source)
                 scene.CreateItemLabel(item);
 
