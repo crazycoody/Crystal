@@ -1,5 +1,4 @@
-﻿using System.Text.RegularExpressions;
-using Client.MirControls;
+﻿using Client.MirControls;
 using Client.MirGraphics;
 using Client.MirSounds;
 
@@ -7,8 +6,6 @@ namespace Client.MirScenes.Dialogs
 {
     public sealed class NewCharacterDialog : MirImageControl
     {
-        private static readonly Regex Reg = new Regex(@"^[A-Za-z0-9]|[\u4e00-\u9fa5]{" + Globals.MinCharacterNameLength + "," + Globals.MaxCharacterNameLength + "}$");
-
         public MirImageControl TitleLabel;
         public MirAnimatedControl CharacterDisplay;
 
@@ -67,7 +64,10 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 PressedIndex = 282
             };
-            CancelButton.Click += (o, e) => Hide();
+            CancelButton.Click += (o, e) =>
+            {
+                if (!CreationPending) Hide();
+            };
 
             OKButton = new MirButton
             {
@@ -237,22 +237,47 @@ namespace Client.MirScenes.Dialogs
 
         public override void Show()
         {
+            if (CreationPending) return;
             base.Show();
 
             Class = MirClass.Warrior;
             Gender = MirGender.Male;
             NameTextBox.Text = string.Empty;
+            if (Parent is SelectScene) NameTextBox.SetFocus();
 
             UpdateInterface();
         }
 
+#if PORTABLE
+        // The selection scene also binds Enter to entering the world. Consume
+        // it here even while the native editor is unfocused or the form is busy.
+        public override void OnKeyPress(KeyPressEventArgs e)
+        {
+            if (Parent is not SelectScene || !Visible)
+            {
+                base.OnKeyPress(e);
+                return;
+            }
+            if (!e.Handled) TextBox_KeyPress(this, e);
+            e.Handled = true;
+        }
+#endif
+
         private void TextBox_KeyPress(object sender, KeyPressEventArgs e)
         {
             if (sender == null) return;
+#if PORTABLE
+            if (Parent is SelectScene && e.KeyChar == (char)Keys.Escape)
+            {
+                e.Handled = true;
+                if (Visible && CancelButton.Enabled) CancelButton.InvokeMouseClick(EventArgs.Empty);
+                return;
+            }
+#endif
             if (e.KeyChar != (char)Keys.Enter) return;
             e.Handled = true;
 
-            if (OKButton.Enabled)
+            if (Visible && OKButton.Enabled)
                 OKButton.InvokeMouseClick(null);
         }
 
@@ -263,7 +288,7 @@ namespace Client.MirScenes.Dialogs
                 OKButton.Enabled = false;
                 NameTextBox.Border = false;
             }
-            else if (!Reg.IsMatch(NameTextBox.Text))
+            else if (!Globals.ValidCharacterName(NameTextBox.Text))
             {
                 OKButton.Enabled = false;
                 NameTextBox.Border = true;
@@ -278,13 +303,42 @@ namespace Client.MirScenes.Dialogs
         }
 
         public event EventHandler OnCreateCharacter;
+        internal bool CreationPending { get; private set; }
 
         private void CreateCharacter()
         {
-            OKButton.Enabled = false;
+            if (!Visible || !OKButton.Enabled || CreationPending || OnCreateCharacter == null) return;
 
-            if (OnCreateCharacter != null)
+            // GameScene also uses this dialog for heroes, with its own reply handler.
+            if (Parent is not SelectScene)
+            {
+                OKButton.Enabled = false;
                 OnCreateCharacter.Invoke(this, EventArgs.Empty);
+                return;
+            }
+
+            CreationPending = true;
+            Enabled = false;
+            try
+            {
+#if PORTABLE
+                GameInput.Synchronize();
+#endif
+                OnCreateCharacter.Invoke(this, EventArgs.Empty);
+            }
+            catch
+            {
+                CompleteCreation();
+                throw;
+            }
+        }
+
+        internal bool CompleteCreation()
+        {
+            if (!CreationPending || IsDisposed) return false;
+            CreationPending = false;
+            Enabled = true;
+            return true;
         }
 
         private void UpdateInterface()

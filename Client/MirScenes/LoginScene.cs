@@ -1,5 +1,4 @@
-﻿using System.Security.Cryptography;
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using Client.MirControls;
 using Client.MirGraphics;
 using Client.MirNetwork;
@@ -43,15 +42,21 @@ namespace Client.MirScenes
             _login = new LoginDialog {Parent = _background, Visible = false};
             _login.AccountButton.Click += (o, e) =>
                 {
+                    if (!_login.Visible || !_login.AccountButton.Enabled || _account != null || _password != null) return;
                     _login.Hide();
                     if(_ViewKey != null && !_ViewKey.IsDisposed) _ViewKey.Dispose();
                     _account = new NewAccountDialog { Parent = _background };
-                    _account.Disposing += (o1, e1) => _login.Show();
+                    _account.Disposing += (o1, e1) =>
+                    {
+                        _account = null;
+                        _login?.Show();
+                    };
                 };
 
             _login.PassButton.Click += (o, e) =>
                 {
-                    OpenPasswordChangeDialog(string.Empty, string.Empty);                    
+                    if (_login.Visible && _login.PassButton.Enabled)
+                        OpenPasswordChangeDialog(string.Empty, string.Empty);
                 };
 
             _login.ViewKeyButton.Click += (o, e) =>     //ADD
@@ -69,7 +74,7 @@ namespace Client.MirScenes
                 BorderColour = Color.Black,
                 Location = new Point(5, Settings.ScreenHeight - 20),
                 Parent = _background,
-                Text = string.Format("Build: {0}.{1}.{2}", Globals.ProductCodename, Settings.UseTestConfig ? "Debug" : "Release", Application.ProductVersion),
+                Text = string.Format("Build: {0}.{1}.{2}", Globals.ProductCodename, Settings.UseTestConfig ? "Debug" : "Release", typeof(LoginScene).Assembly.GetName().Version),
             };
 
             TestLabel = new MirImageControl
@@ -130,26 +135,12 @@ namespace Client.MirScenes
             }
         }
 
-        private  void SendVersion()
+        private void SendVersion()
         {
+            // CrystalConnection owns the handshake, including the executable digest.
             _connectBox.Label.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SendingClientVersion);
-
-            C.ClientVersion p = new C.ClientVersion();
-            try
-            {
-                byte[] sum;
-                using (MD5 md5 = MD5.Create())
-                using (FileStream stream = File.OpenRead(Application.ExecutablePath))
-                    sum = md5.ComputeHash(stream);
-
-                p.VersionHash = sum;
-                    Network.Enqueue(p);
-            }
-            catch (Exception ex)
-            {
-                if (Settings.LogErrors) CMain.SaveError(ex.ToString());
-            }
         }
+
         private void ClientVersion(S.ClientVersion p)
         {
             switch (p.Result)
@@ -161,23 +152,58 @@ namespace Client.MirScenes
                     break;
                 case 1:
                     _connectBox.Dispose();
+#if PORTABLE
+                    if (Program.QuickPlay)
+                    {
+                        if (Program.Verify == null && Program.RequestedClass is { } requested)
+                        {
+                            Program.RequestedClass = null; // Only skip the picker on the first login.
+                            EnterLocal(requested);
+                        }
+                        else ShowLocalRoster();
+                        break;
+                    }
+#endif
                     _login.Show();
                     break;
             }
         }
 
+#if PORTABLE
+        // Legacy saves and training fixtures have one account per profession. Keep those internal
+        // credentials out of the external account editor, even for one frame.
+        private void EnterLocal(MirClass job)
+        {
+            Program.LocalClass = job;
+            Network.Enqueue(ClientCommands.Login($"crystal{(int)job+1:00}", "Mirror2027"));
+        }
+
+        private void ShowLocalRoster()
+        {
+            var roster = Controls.OfType<LocalRoster>().FirstOrDefault();
+            if (roster == null)
+                _ = new LocalRoster(EnterLocal, Program.LocalClass) { Parent = this };
+            else roster.Enabled = roster.Visible = true;
+        }
+#endif
+
         private void OpenPasswordChangeDialog(string autoFillID, string autoFillPassword)
         {
+            if (_account != null || _password != null) return;
             _login.Hide();
             if (_ViewKey != null && !_ViewKey.IsDisposed) _ViewKey.Dispose();
             _password = new ChangePasswordDialog { Parent = _background };
             _password.AccountIDTextBox.Text = autoFillID;
             _password.CurrentPasswordTextBox.Text = autoFillPassword;
-            _password.Disposing += (o1, e1) => _login.Show();
+            _password.Disposing += (o1, e1) =>
+            {
+                _password = null;
+                _login?.Show();
+            };
         }
         private void NewAccount(S.NewAccount p)
         {
-            _account.OKButton.Enabled = true;
+            if (_account?.CompleteSubmission() != true) return;
             switch (p.Result)
             {
                 case 0:
@@ -221,7 +247,7 @@ namespace Client.MirScenes
         }
         private void ChangePassword(S.ChangePassword p)
         {
-            _password.OKButton.Enabled = true;
+            if (_password?.CompleteSubmission() != true) return;
 
             switch (p.Result)
             {
@@ -258,6 +284,7 @@ namespace Client.MirScenes
         }
         private void ChangePassword(S.ChangePasswordBanned p)
         {
+            if (_password?.CompleteSubmission() != true) return;
             _password.Dispose();
 
             TimeSpan d = p.ExpiryDate - CMain.Now;
@@ -266,7 +293,21 @@ namespace Client.MirScenes
         }
         private void Login(S.Login p)
         {
+#if PORTABLE
+            if (Program.QuickPlay)
+            {
+                ShowLocalRoster();
+                MirMessageBox.Show(Settings.Language == "Chinese"
+                    ? $"本机服未能登录该角色（{p.Result}），请重新选择。"
+                    : $"Local login failed ({p.Result}). Choose a character again.");
+                return;
+            }
+#endif
+#if PORTABLE
+            _login.EndLogin();
+#else
             _login.OKButton.Enabled = true;
+#endif
             switch (p.Result)
             {
                 case 0:
@@ -299,7 +340,12 @@ namespace Client.MirScenes
         }
         private void Login(S.LoginBanned p)
         {
+#if PORTABLE
+            if (Program.QuickPlay) ShowLocalRoster();
+            else _login.EndLogin();
+#else
             _login.OKButton.Enabled = true;
+#endif
 
             TimeSpan d = p.ExpiryDate - CMain.Now;
             MirMessageBox.Show(GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.AccountBannedReasonDuration), p.Reason,
@@ -457,6 +503,10 @@ namespace Client.MirScenes
                     AccountIDTextBox.Border = true;
                     AccountIDTextBox.BorderColour = Color.Green;
                 }
+#if PORTABLE
+                // A password manager or the on-screen keyboard may fill the password first.
+                RefreshLoginButton();
+#endif
             }
             private void PasswordTextBox_TextChanged(object sender, EventArgs e)
             {
@@ -498,15 +548,34 @@ namespace Client.MirScenes
                 if (OKButton.Enabled)
                     OKButton.InvokeMouseClick(null);
             }
+#if PORTABLE
+            private bool submitting, checkedSavedLogin;
+            internal void EndLogin()
+            {
+                submitting = false;
+                AccountIDTextBox.Enabled = PasswordTextBox.Enabled = true;
+                AccountButton.Enabled = PassButton.Enabled = ViewKeyButton.Enabled = true;
+                RefreshLoginButton();
+            }
+#endif
             private void RefreshLoginButton()
             {
+#if PORTABLE
+                if (submitting) return;
+#endif
                 OKButton.Enabled = _accountIDValid && _passwordValid;
             }
             
             private void Login()
             {
+#if PORTABLE
+                if (submitting || !_accountIDValid || !_passwordValid) return;
+                submitting = true;
+                AccountIDTextBox.Enabled = PasswordTextBox.Enabled = false;
+                AccountButton.Enabled = PassButton.Enabled = ViewKeyButton.Enabled = false;
+#endif
                 OKButton.Enabled = false;
-                Network.Enqueue(new C.Login {AccountID = AccountIDTextBox.Text, Password = PasswordTextBox.Text});
+                Network.Enqueue(ClientCommands.Login(AccountIDTextBox.Text, PasswordTextBox.Text));
             }
 
             public override void Show()
@@ -515,6 +584,11 @@ namespace Client.MirScenes
                 Visible = true;
                 AccountIDTextBox.SetFocus();
 
+#if PORTABLE
+                // Closing another dialog should not resubmit a previous login.
+                if (checkedSavedLogin) return;
+                checkedSavedLogin = true;
+#endif
                 if (Settings.Password != string.Empty && Settings.AccountID != string.Empty)
                 {
                     Login();
@@ -643,6 +717,7 @@ namespace Client.MirScenes
                 {
                     if (button != null && !button.IsDisposed) button.Dispose();
                 }
+                _buttons.Clear();
             }
 
             private void UpdateKeys()
@@ -696,7 +771,16 @@ namespace Client.MirScenes
             private void SecureKeyPress(char chr)
             {
                 MirTextBox currentTextBox = GetFocussedTextBox();
-
+#if PORTABLE
+                if (!currentTextBox.Enabled) return;
+                var editor = currentTextBox.TextBox;
+                int start = editor.SelectionStart;
+                if (editor.MaxLength > 0 && editor.Text.Length - editor.SelectionLength >= editor.MaxLength) return;
+                char key = CMain.IsKeyLocked(Keys.CapsLock) ? char.ToUpperInvariant(chr) : char.ToLowerInvariant(chr);
+                editor.Text = editor.Text.Remove(start, editor.SelectionLength).Insert(start, key.ToString());
+                editor.SelectionLength = 0;
+                editor.SelectionStart = start + 1;
+#else
                 string keyToAdd = chr.ToString();
 
                 if (CMain.IsKeyLocked(Keys.CapsLock)) 
@@ -707,12 +791,27 @@ namespace Client.MirScenes
                 currentTextBox.Text += keyToAdd;
                 currentTextBox.TextBox.SelectionLength = 0;
                 currentTextBox.TextBox.SelectionStart = currentTextBox.Text.Length;
+#endif
             }
 
             private void SecureKeyDelete()
             {
                 MirTextBox currentTextBox = GetFocussedTextBox();
 
+#if PORTABLE
+                if (!currentTextBox.Enabled) return;
+                var editor = currentTextBox.TextBox;
+                int start = editor.SelectionStart, length = editor.SelectionLength;
+                if (length == 0)
+                {
+                    if (start == 0) return;
+                    start--;
+                    length = 1;
+                }
+                editor.Text = editor.Text.Remove(start, length);
+                editor.SelectionLength = 0;
+                editor.SelectionStart = start;
+#else
                 if (currentTextBox.TextBox.SelectionLength > 0)
                 {
                     currentTextBox.Text = currentTextBox.Text.Remove(currentTextBox.TextBox.SelectionStart, currentTextBox.TextBox.SelectionLength);
@@ -723,6 +822,7 @@ namespace Client.MirScenes
                 }
 
                 currentTextBox.TextBox.SelectionStart = currentTextBox.Text.Length;
+#endif
             }
 
             private MirTextBox GetFocussedTextBox()
@@ -743,7 +843,47 @@ namespace Client.MirScenes
             #endregion
         }
 
-        public sealed class NewAccountDialog : MirImageControl
+        // Replies have no request ID. Keep the form that owns a pending request
+        // alive until the reply or session teardown, and ignore unsolicited replies.
+        public abstract class AccountForm : MirImageControl
+        {
+            internal Action<Packet> Send { get; set; } = Network.Enqueue;
+            private bool pending;
+
+            protected void Cancel(object sender, EventArgs args)
+            {
+                if (!pending) Dispose();
+            }
+
+            protected void Submit(Packet request)
+            {
+                if (pending || IsDisposed || !Visible || !Enabled) return;
+                pending = true;
+                Enabled = false;
+                try
+                {
+#if PORTABLE
+                    GameInput.Synchronize();
+#endif
+                    Send(request);
+                }
+                catch
+                {
+                    CompleteSubmission();
+                    throw;
+                }
+            }
+
+            internal bool CompleteSubmission()
+            {
+                if (!pending || IsDisposed) return false;
+                pending = false;
+                Enabled = true;
+                return true;
+            }
+        }
+
+        public sealed class NewAccountDialog : AccountForm
         {
             public MirButton OKButton, CancelButton;
 
@@ -784,7 +924,7 @@ namespace Client.MirScenes
                     Parent = this,
                     PressedIndex = 205
                 };
-                CancelButton.Click += (o, e) => Dispose();
+                CancelButton.Click += Cancel;
 
                 OKButton = new MirButton
                 {
@@ -1110,9 +1250,9 @@ namespace Client.MirScenes
             }
             private void CreateAccount()
             {
-                OKButton.Enabled = false;
+                if (!OKButton.Enabled) return;
 
-                Network.Enqueue(new C.NewAccount
+                Submit(new C.NewAccount
                     {
                         AccountID = AccountIDTextBox.Text,
                         Password = Password1TextBox.Text,
@@ -1159,7 +1299,7 @@ namespace Client.MirScenes
             #endregion
         }
 
-        public sealed class ChangePasswordDialog : MirImageControl
+        public sealed class ChangePasswordDialog : AccountForm
         {
             public readonly MirButton OKButton,
                                       CancelButton;
@@ -1189,7 +1329,7 @@ namespace Client.MirScenes
                     Parent = this,
                     PressedIndex = 112
                 };
-                CancelButton.Click += (o, e) => Dispose();
+                CancelButton.Click += Cancel;
 
                 OKButton = new MirButton
                 {
@@ -1328,9 +1468,9 @@ namespace Client.MirScenes
 
             private void ChangePassword()
             {
-                OKButton.Enabled = false;
+                if (!OKButton.Enabled) return;
 
-                Network.Enqueue(new C.ChangePassword
+                Submit(new C.ChangePassword
                     {
                         AccountID = AccountIDTextBox.Text,
                         CurrentPassword = CurrentPasswordTextBox.Text,

@@ -5,12 +5,18 @@ public class InIReader
     #region Fields
     private readonly List<string> _contents;
     private readonly string _fileName;
+    private readonly bool _buffered;
     #endregion
 
     #region Constructor
-    public InIReader(string fileName)
+    public InIReader(string fileName) : this(fileName, buffered: false) { }
+
+    // A buffered reader keeps edits (including missing defaults) in memory
+    // until an explicit Save. The original constructor still writes through.
+    public InIReader(string fileName, bool buffered)
     {
         _fileName = fileName;
+        _buffered = buffered;
 
         if (!Directory.Exists(Path.GetDirectoryName(fileName)))
         {
@@ -23,7 +29,7 @@ public class InIReader
             if (File.Exists(_fileName))
                 _contents.AddRange(File.ReadAllLines(_fileName));
         }
-        catch
+        catch when (!buffered)
         {
         }
     }
@@ -36,7 +42,10 @@ public class InIReader
             if (String.CompareOrdinal(_contents[a], "[" + section + "]") == 0)
                 for (int b = a + 1; b < _contents.Count; b++)
                     if (String.CompareOrdinal(_contents[b].Split('=')[0], key) == 0)
-                        return _contents[b].Split('=')[1];
+                    {
+                        var parts = _contents[b].Split('=');
+                        return parts.Length > 1 ? parts[1] : null;
+                    }
                     else if (_contents[b].StartsWith("[") && _contents[b].EndsWith("]"))
                         return null;
         return null;
@@ -44,6 +53,9 @@ public class InIReader
 
     private int FindIndex(string section, string key)
     {
+        // An empty final section has no line for the existing scan to visit.
+        if (_buffered && _contents.Count != 0 && _contents[^1] == "[" + section + "]")
+            _contents.Add("");
         for (int a = 0; a < _contents.Count; a++)
             if (String.CompareOrdinal(_contents[a], "[" + section + "]") == 0)
                 for (int b = a + 1; b < _contents.Count; b++)
@@ -51,8 +63,9 @@ public class InIReader
                         return b;
                     else if (_contents[b].StartsWith("[") && _contents[b].EndsWith("]"))
                     {
-                        _contents.Insert(b - 1, key + "=");
-                        return b - 1;
+                        int slot = _buffered && !string.IsNullOrWhiteSpace(_contents[b - 1]) ? b : b - 1;
+                        _contents.Insert(slot, key + "=");
+                        return slot;
                     }
                     else if (_contents.Count - 1 == b)
                     {
@@ -67,8 +80,35 @@ public class InIReader
         return _contents.Count - 1;
     }
 
+    private void AutoSave()
+    {
+        if (!_buffered) Save();
+    }
+
     public void Save()
     {
+        if (_buffered)
+        {
+            // Stage in the destination directory so a failed write cannot
+            // truncate an existing profile. Let the caller report the error.
+            string temp = Path.Combine(Path.GetDirectoryName(_fileName), Path.GetRandomFileName());
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            var stream = new FileStream(temp, options);
+            try
+            {
+                using (stream)
+                using (var writer = new StreamWriter(stream))
+                    foreach (string line in _contents) writer.WriteLine(line);
+                File.Move(temp, _fileName, overwrite: true);
+            }
+            catch
+            {
+                File.Delete(temp);
+                throw;
+            }
+            return;
+        }
         try
         {
             File.WriteAllLines(_fileName, _contents);
@@ -336,103 +376,103 @@ public class InIReader
     public void Write(string section, string key, bool value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value;
-        Save();
+        AutoSave();
     }
 
     public void Write(string section, string key, byte value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value;
-        Save();
+        AutoSave();
     }
 
     public void Write(string section, string key, sbyte value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value;
-        Save();
+        AutoSave();
     }
 
     public void Write(string section, string key, ushort value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value;
-        Save();
+        AutoSave();
     }
 
     public void Write(string section, string key, short value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value;
-        Save();
+        AutoSave();
     }
 
     public void Write(string section, string key, uint value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value;
-        Save();
+        AutoSave();
     }
 
     public void Write(string section, string key, int value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value;
-        Save();
+        AutoSave();
     }
 
     public void Write(string section, string key, ulong value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value;
-        Save();
+        AutoSave();
     }
 
     public void Write(string section, string key, long value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value;
-        Save();
+        AutoSave();
     }
 
     public void Write(string section, string key, float value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value;
-        Save();
+        AutoSave();
     }
 
     public void Write(string section, string key, double value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value;
-        Save();
+        AutoSave();
     }
 
     public void Write(string section, string key, decimal value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value;
-        Save();
+        AutoSave();
     }
 
     public void Write(string section, string key, string value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value;
-        Save();
+        AutoSave();
     }
 
     public void Write(string section, string key, char value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value;
-        Save();
+        AutoSave();
     }
 
     public void Write(string section, string key, Point value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value.X + "," + value.Y;
-        Save();
+        AutoSave();
     }
 
     public void Write(string section, string key, Size value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value.Width + "," + value.Height;
-        Save();
+        AutoSave();
     }
 
     public void Write(string section, string key, TimeSpan value)
     {
         _contents[FindIndex(section, key)] = key + "=" + value;
-        Save();
+        AutoSave();
     }
     #endregion
 }

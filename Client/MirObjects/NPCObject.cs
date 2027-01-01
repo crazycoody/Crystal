@@ -64,7 +64,7 @@ namespace Client.MirObjects
 
             LoadLibrary();
 
-            Frames = BodyLibrary.Frames ?? FrameSet.DefaultNPC;
+            Frames = BodyLibrary?.Frames ?? FrameSet.DefaultNPC;
 
             Light = 10;
             BaseIndex = 0;
@@ -108,6 +108,9 @@ namespace Client.MirObjects
             DrawLocation.Offset(User.OffSetMove);
             DrawLocation.Offset(GlobalDisplayLocationOffset);
 
+#if PORTABLE
+            if (BodyLibrary != null) UpdateBodyBounds();
+#else
             if (BodyLibrary != null)
                 FinalDrawLocation = DrawLocation.Add(BodyLibrary.GetOffSet(DrawFrame));
 
@@ -116,6 +119,7 @@ namespace Client.MirObjects
                 FinalDrawLocation = DrawLocation.Add(BodyLibrary.GetOffSet(DrawFrame));
                 DisplayRectangle = new Rectangle(DrawLocation, BodyLibrary.GetTrueSize(DrawFrame));
             }
+#endif
 
             for (int i = 0; i < Effects.Count; i++)
                 Effects[i].Process();
@@ -226,17 +230,23 @@ namespace Client.MirObjects
             return ++EffectFrameIndex;
         }
 
+        internal void SelectIdleFrame(bool harvest)
+        {
+            CurrentAction = harvest && Frames.Count > 1 ? MirAction.Harvest : MirAction.Standing;
+            Frames.TryGetValue(CurrentAction, out Frame);
+#if PORTABLE
+            if (Frame is { Count: > 0, Interval: > 0 }) return;
+            CurrentAction = MirAction.Standing;
+            if (!Frames.TryGetValue(CurrentAction, out Frame) || Frame is not { Count: > 0, Interval: > 0 })
+                Frame = FrameSet.DefaultNPC[CurrentAction];
+#endif
+        }
+
         public virtual void SetAction(bool randomStartFrame = false)
         {
             if (ActionFeed.Count == 0)
             {
-                if (CMain.Random.Next(2) == 0 && Frames.Count > 1)
-                    CurrentAction = MirAction.Harvest;
-                else
-                    CurrentAction = MirAction.Standing;
-
-                Frames.TryGetValue(CurrentAction, out Frame);
-
+                SelectIdleFrame(CMain.Random.Next(2) == 0);
                 if (randomStartFrame)
                 {
                     var frameIndex = new Random().Next(Frame.Count);
@@ -290,6 +300,9 @@ namespace Client.MirObjects
         }
         public override void Draw()
         {
+#if PORTABLE
+            if (BodyFallbackActive) return;
+#endif
             if (BodyLibrary == null) return;
 
             //BodyLibrary.Draw(DrawFrame, DrawLocation, DrawColour, true);
@@ -308,7 +321,11 @@ namespace Client.MirObjects
 
         public override bool MouseOver(Point p)
         {
+#if PORTABLE
+            return BodyMouseOver(p);
+#else
             return MapControl.MapLocation == CurrentLocation || BodyLibrary != null && BodyLibrary.VisiblePixel(DrawFrame, p.Subtract(FinalDrawLocation), false);
+#endif
         }
 
         public override void DrawBehindEffects(bool effectsEnabled)
@@ -319,6 +336,9 @@ namespace Client.MirObjects
         {
             if (!effectsEnabled) return;
 
+#if PORTABLE
+            if (BodyFallbackActive) return;
+#endif
             if (BodyLibrary == null) return;
 
             if (DrawWingFrame > 0)

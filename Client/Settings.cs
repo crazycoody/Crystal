@@ -7,9 +7,13 @@ namespace Client
         public const long CleanDelay = 600000;
 
         public static int ScreenWidth = 1024, ScreenHeight = 768;
-        private static InIReader Reader = new InIReader(@".\Mir2Config.ini");
-        private static InIReader QuestTrackingReader = new InIReader(Path.Combine(UserDataPath, @".\QuestTracking.ini"));
+        private static InIReader QuestTrackingReader = new InIReader(Path.Combine(UserDataPath, @"./QuestTracking.ini"));
 
+#if PORTABLE
+        public static bool UseTestConfig { get; set; }
+        private static string ConfigFile => UseTestConfig ? "./Mir2Test.ini" : "./Mir2Config.ini";
+#else
+        private static InIReader Reader = new InIReader(@"./Mir2Config.ini");
         private static bool _useTestConfig;
         public static bool UseTestConfig
         {
@@ -21,46 +25,96 @@ namespace Client
             {
                 if (value == true)
                 {
-                    Reader = new InIReader(@".\Mir2Test.ini");
+                    Reader = new InIReader(@"./Mir2Test.ini");
                 }
                 _useTestConfig = value;
             }
         }
+#endif
 
-        public const string DataPath = @".\Data\",
-                            MapPath = @".\Map\",
-                            SoundPath = @".\Sound\",
-                            ExtraDataPath = @".\Data\Extra\",
-                            ShadersPath = @".\Data\Shaders\",
-                            MonsterPath = @".\Data\Monster\",
-                            GatePath = @".\Data\Gate\",
-                            FlagPath = @".\Data\Flag\",
-                            SiegePath = @".\Data\Siege\",
-                            NPCPath = @".\Data\NPC\",
-                            CArmourPath = @".\Data\CArmour\",
-                            CWeaponPath = @".\Data\CWeapon\",
-                            CWeaponEffectPath = @".\Data\CWeaponEffect\",
-                            CHairPath = @".\Data\CHair\",
-                            AArmourPath = @".\Data\AArmour\",
-                            AWeaponPath = @".\Data\AWeapon\",
-                            AHairPath = @".\Data\AHair\",
-                            ARArmourPath = @".\Data\ARArmour\",
-                            ARWeaponPath = @".\Data\ARWeapon\",
-                            ARHairPath = @".\Data\ARHair\",
-                            CHumEffectPath = @".\Data\CHumEffect\",
-                            AHumEffectPath = @".\Data\AHumEffect\",
-                            ARHumEffectPath = @".\Data\ARHumEffect\",
-                            MountPath = @".\Data\Mount\",
-                            FishingPath = @".\Data\Fishing\",
-                            PetsPath = @".\Data\Pet\",
-                            TransformPath = @".\Data\Transform\",
-                            TransformMountsPath = @".\Data\TransformRide2\",
-                            TransformEffectPath = @".\Data\TransformEffect\",
-                            TransformWeaponEffectPath = @".\Data\TransformWeaponEffect\",
-                            MouseCursorPath = @".\Data\Cursors\",
-                            ResourcePath = @".\DirectX\",
-                            UserDataPath = @".\Data\UserData\",
-                            DbLanguageJsonPath = @".\DbLanguage.json";
+        public static string MapPath
+        {
+            get
+            {
+#if PORTABLE
+                if (Program.Local) return Path.Combine(Program.Database, "Maps") + Path.DirectorySeparatorChar;
+                string folder = Program.AssetPath("./Map/");
+                if (!Directory.Exists(folder) && Directory.Exists(Program.AssetPath("./Maps/")))
+                    return Program.AssetPath("./Maps/");
+                return folder;
+#else
+                return "./Map/";
+#endif
+            }
+        }
+
+        public static string ResolveMap(string name)
+        {
+            name = name?.Replace('\\','/');
+            if (string.IsNullOrWhiteSpace(name) || name.Contains(':') ||
+                name.Split('/').Any(part => part is "" or "." or ".."))
+                throw new InvalidDataException("Invalid map name");
+            // Path.Combine preserves separators inside the final component.
+            string mapFile = name.Replace('/', Path.DirectorySeparatorChar) + ".map";
+            string path = Path.Combine(MapPath, mapFile);
+#if PORTABLE
+            if (!Program.Local && !File.Exists(path) && Program.AssetRoot != null)
+            {
+                string singular = Program.AssetPath($"Map/{mapFile}");
+                string plural = Program.AssetPath($"Maps/{mapFile}");
+                if (File.Exists(singular)) path = singular;
+                else if (File.Exists(plural)) path = plural;
+            }
+            if (!File.Exists(path) && Program.Database != null)
+            {
+                string maps = Path.Combine(Program.Database, "Maps");
+                path = Path.Combine(maps, mapFile);
+                // Jev has mixed case map IDs, e.g. D710 is stored as d710.map.
+                if (!File.Exists(path) && !name.Contains('/') && Directory.Exists(maps))
+                    path = Directory.EnumerateFiles(maps).FirstOrDefault(file =>
+                        string.Equals(Path.GetFileName(file), mapFile, StringComparison.OrdinalIgnoreCase)) ?? path;
+            }
+#endif
+            return path;
+        }
+
+#if PORTABLE
+        public static string SoundPath => Program.AssetPath("./Sound/");
+#else
+        public const string SoundPath = "./Sound/";
+#endif
+        public const string DataPath = @"./Data/",
+                            ExtraDataPath = @"./Data/Extra/",
+                            ShadersPath = @"./Data/Shaders/",
+                            MonsterPath = @"./Data/Monster/",
+                            GatePath = @"./Data/Gate/",
+                            FlagPath = @"./Data/Flag/",
+                            SiegePath = @"./Data/Siege/",
+                            NPCPath = @"./Data/NPC/",
+                            CArmourPath = @"./Data/CArmour/",
+                            CWeaponPath = @"./Data/CWeapon/",
+                            CWeaponEffectPath = @"./Data/CWeaponEffect/",
+                            CHairPath = @"./Data/CHair/",
+                            AArmourPath = @"./Data/AArmour/",
+                            AWeaponPath = @"./Data/AWeapon/",
+                            AHairPath = @"./Data/AHair/",
+                            ARArmourPath = @"./Data/ARArmour/",
+                            ARWeaponPath = @"./Data/ARWeapon/",
+                            ARHairPath = @"./Data/ARHair/",
+                            CHumEffectPath = @"./Data/CHumEffect/",
+                            AHumEffectPath = @"./Data/AHumEffect/",
+                            ARHumEffectPath = @"./Data/ARHumEffect/",
+                            MountPath = @"./Data/Mount/",
+                            FishingPath = @"./Data/Fishing/",
+                            PetsPath = @"./Data/Pet/",
+                            TransformPath = @"./Data/Transform/",
+                            TransformMountsPath = @"./Data/TransformRide2/",
+                            TransformEffectPath = @"./Data/TransformEffect/",
+                            TransformWeaponEffectPath = @"./Data/TransformWeaponEffect/",
+                            MouseCursorPath = @"./Data/Cursors/",
+                            ResourcePath = @"./DirectX/",
+                            UserDataPath = @"./Data/UserData/",
+                            DbLanguageJsonPath = @"./DbLanguage.json";
 
         //Logs
         public static bool LogErrors = true;
@@ -76,6 +130,12 @@ namespace Client
         public static bool FPSCap = true;
         public static int MaxFPS = 100;
         public static int Resolution = 1024;
+#if PORTABLE
+        // The server can lower the active resolution for the current session.
+        public static int PreferredResolution { get; set; } = 1024;
+        private static int ValidResolution(int width) => width is 1024 or 1280 or 1366 or 1920 ? width : 1024;
+        private static int ValidFPS(int fps) => fps is 30 or 60 or 90 or 100 or 120 ? fps : 100;
+#endif
         public static bool DebugMode = false;
 
         //Network
@@ -196,17 +256,25 @@ namespace Client
         public static string P_Password = string.Empty;
         public static string P_ServerName = string.Empty;
         public static string P_BrowserAddress = "https://www.lomcn.org/mir2-patchsite/";
-        public static string P_Client = Application.StartupPath + "\\";
+        public static string P_Client = AppContext.BaseDirectory;
         public static bool P_AutoStart = false;
         public static int P_Concurrency = 1;
 
         public static void Load()
         {
-
-
-            if (!Directory.Exists(DataPath)) Directory.CreateDirectory(DataPath);
-            if (!Directory.Exists(MapPath)) Directory.CreateDirectory(MapPath);
-            if (!Directory.Exists(SoundPath)) Directory.CreateDirectory(SoundPath);
+#if PORTABLE
+            // Missing keys must not persist runtime credentials or network defaults.
+            var Reader = new InIReader(ConfigFile, buffered: true);
+            if (Program.AssetRoot == null)
+#endif
+            {
+                if (!Directory.Exists(DataPath)) Directory.CreateDirectory(DataPath);
+                if (!Directory.Exists(SoundPath)) Directory.CreateDirectory(SoundPath);
+#if PORTABLE
+                if (!Program.Local)
+#endif
+                    Directory.CreateDirectory(MapPath);
+            }
 
             //Graphics
             FullScreen = Reader.ReadBoolean("Graphics", "FullScreen", FullScreen);
@@ -214,7 +282,13 @@ namespace Client
             MouseClip = Reader.ReadBoolean("Graphics", "MouseClip", MouseClip);
             TopMost = Reader.ReadBoolean("Graphics", "AlwaysOnTop", TopMost);
             FPSCap = Reader.ReadBoolean("Graphics", "FPSCap", FPSCap);
+#if PORTABLE
+            MaxFPS = ValidFPS(Reader.ReadInt32("Graphics", "MaxFPS", 100));
+            PreferredResolution = ValidResolution(Reader.ReadInt32("Graphics", "Resolution", 1024));
+            Resolution = PreferredResolution;
+#else
             Resolution = Reader.ReadInt32("Graphics", "Resolution", Resolution);
+#endif
             DebugMode = Reader.ReadBoolean("Graphics", "DebugMode", DebugMode);
             UseMouseCursors = Reader.ReadBoolean("Graphics", "UseMouseCursors", UseMouseCursors);
 
@@ -247,7 +321,11 @@ namespace Client
             SkillBar = Reader.ReadBoolean("Game", "SkillBar", SkillBar);
             //SkillSet = Reader.ReadBoolean("Game", "SkillSet", SkillSet);
             Effect = Reader.ReadBoolean("Game", "Effect", Effect);
+#if PORTABLE
+            LevelEffect = Reader.ReadBoolean("Game", "LevelEffect", LevelEffect);
+#else
             LevelEffect = Reader.ReadBoolean("Game", "LevelEffect", Effect);
+#endif
             DropView = Reader.ReadBoolean("Game", "DropView", DropView);
             NameView = Reader.ReadBoolean("Game", "NameView", NameView);
             HPView = Reader.ReadBoolean("Game", "HPMPView", HPView);
@@ -317,13 +395,28 @@ namespace Client
 
             try
             {
-                string languageDirectory = @".\Localization\";
+                string languageDirectory = @"./Localization/";
                 if (!Directory.Exists(languageDirectory))
                 {
                     Directory.CreateDirectory(languageDirectory);
                 }
                 string settingLanguageFile = Path.Combine(languageDirectory, Language + ".json");
+#if PORTABLE
+                if (!File.Exists(settingLanguageFile)) settingLanguageFile = Program.AssetPath(settingLanguageFile);
+#endif
+                if (!File.Exists(settingLanguageFile))
+                {
+                    string bundled = Path.Combine(AppContext.BaseDirectory, "Localization", Language + ".json");
+                    if (OperatingSystem.IsMacOS() && !File.Exists(bundled))
+                        bundled = Path.Combine(AppContext.BaseDirectory, "..", "Resources", "Localization", Language + ".json");
+                    if (File.Exists(bundled)) settingLanguageFile = bundled;
+                    else settingLanguageFile = Path.Combine(languageDirectory, Language + ".json");
+                }
+#if PORTABLE
+                GameLanguage.LoadClientLanguage(settingLanguageFile, updateFile: false);
+#else
                 GameLanguage.LoadClientLanguage(settingLanguageFile);
+#endif
             }
             catch (Exception ex)
             {
@@ -332,15 +425,32 @@ namespace Client
             
         }
 
+#if PORTABLE
+        public static void Save() => SavePreferences();
+
+        public static void SavePreferences()
+        {
+            // Re-read on commit. Discard defaults inserted while loading and keep
+            // the user's other INI sections, including edits made during play.
+            var Reader = new InIReader(ConfigFile, buffered: true);
+#else
         public static void Save()
         {
+#endif
             //Graphics
             Reader.Write("Graphics", "FullScreen", FullScreen);
             Reader.Write("Graphics", "Borderless", Borderless);
             Reader.Write("Graphics", "MouseClip", MouseClip);
             Reader.Write("Graphics", "AlwaysOnTop", TopMost);
             Reader.Write("Graphics", "FPSCap", FPSCap);
+#if PORTABLE
+            Reader.Write("Graphics", "MaxFPS", ValidFPS(MaxFPS));
+            Reader.Write("Graphics", "Resolution", ValidResolution(PreferredResolution));
+            Reader.Write("Logs", "LogErrors", LogErrors);
+            Reader.Write("Logs", "LogChat", LogChat);
+#else
             Reader.Write("Graphics", "Resolution", Resolution);
+#endif
             Reader.Write("Graphics", "DebugMode", DebugMode);
             Reader.Write("Graphics", "UseMouseCursors", UseMouseCursors);
 
@@ -351,8 +461,10 @@ namespace Client
             Reader.Write("Sound", "CleanMinutes", SoundCleanMinutes);
 
             //Game
+#if !PORTABLE
             Reader.Write("Game", "AccountID", AccountID);
             Reader.Write("Game", "Password", Password);
+#endif
             Reader.Write("Game", "SkillMode", SkillMode);
             Reader.Write("Game", "SkillBar", SkillBar);
             //Reader.Write("Game", "SkillSet", SkillSet);
@@ -368,7 +480,11 @@ namespace Client
             Reader.Write("Game", "TargetDead", TargetDead);
             Reader.Write("Game", "HighlightTarget", HighlightTarget);
             Reader.Write("Game", "ExpandedBuffWindow", ExpandedBuffWindow);
+#if PORTABLE
+            Reader.Write("Game", "ExpandedHeroBuffWindow", ExpandedHeroBuffWindow);
+#else
             Reader.Write("Game", "ExpandedHeroBuffWindow", ExpandedBuffWindow);
+#endif
             Reader.Write("Game", "DuraWindow", DuraView);
             Reader.Write("Game", "DisplayBodyName", DisplayBodyName);
             Reader.Write("Game", "NewMove", NewMove);
@@ -400,6 +516,9 @@ namespace Client
             Reader.Write("Filter", "FilterGroupChat", FilterGroupChat);
             Reader.Write("Filter", "FilterGuildChat", FilterGuildChat);
 
+#if PORTABLE
+            Reader.Save();
+#else
             //AutoPatcher
             Reader.Write("Launcher", "Enabled", P_Patcher);
             Reader.Write("Launcher", "Host", P_Host);
@@ -411,6 +530,7 @@ namespace Client
             Reader.Write("Launcher", "Browser", P_BrowserAddress);
             Reader.Write("Launcher", "AutoStart", P_AutoStart);
             Reader.Write("Launcher", "ConcurrentDownloads", P_Concurrency);
+#endif
         }
 
         public static void LoadTrackedQuests(string charName)

@@ -1,5 +1,7 @@
 # Crystal client
 
+[Windows and macOS build and verification guide](Platform/README.md)
+
 The original client code in this directory is licensed under the
 [MIT License](../LICENSE-MIT.txt). Its shared project dependency is also MIT.
 Third-party dependencies and assets retain their own terms.

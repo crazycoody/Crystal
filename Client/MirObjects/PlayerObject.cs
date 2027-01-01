@@ -388,12 +388,12 @@ namespace Client.MirObjects
                         #region Armours
                         if (altAnim)
                         {
-                            BodyLibrary = Armour < Libraries.ARArmours.Length ? Libraries.ARArmours[Armour] : Libraries.ARArmours[0];
+                            BodyLibrary = (uint)Armour < Libraries.ARArmours.Length ? Libraries.ARArmours[Armour] : Libraries.ARArmours[0];
                             HairLibrary = Hair < Libraries.ARHair.Length ? Libraries.ARHair[Hair] : null;
                         }
                         else
                         {
-                            BodyLibrary = Armour < Libraries.CArmours.Length ? Libraries.CArmours[Armour] : Libraries.CArmours[0];
+                            BodyLibrary = (uint)Armour < Libraries.CArmours.Length ? Libraries.CArmours[Armour] : Libraries.CArmours[0];
                             HairLibrary = Hair < Libraries.CHair.Length ? Libraries.CHair[Hair] : null;
                         }
                         #endregion
@@ -483,12 +483,12 @@ namespace Client.MirObjects
                         #region Armours
                         if (altAnim)
                         {
-                            BodyLibrary = Armour < Libraries.AArmours.Length ? Libraries.AArmours[Armour] : Libraries.AArmours[0];
+                            BodyLibrary = (uint)Armour < Libraries.AArmours.Length ? Libraries.AArmours[Armour] : Libraries.AArmours[0];
                             HairLibrary = Hair < Libraries.AHair.Length ? Libraries.AHair[Hair] : null;
                         }
                         else
                         {
-                            BodyLibrary = Armour < Libraries.CArmours.Length ? Libraries.CArmours[Armour] : Libraries.CArmours[0];
+                            BodyLibrary = (uint)Armour < Libraries.CArmours.Length ? Libraries.CArmours[Armour] : Libraries.CArmours[0];
                             HairLibrary = Hair < Libraries.CHair.Length ? Libraries.CHair[Hair] : null;
                         }
                         #endregion
@@ -498,8 +498,8 @@ namespace Client.MirObjects
                         {
                             int Index = Weapon - 100;
 
-                            WeaponLibrary1 = Index < Libraries.AWeaponsL.Length ? Libraries.AWeaponsR[Index] : null;
-                            WeaponLibrary2 = Index < Libraries.AWeaponsR.Length ? Libraries.AWeaponsL[Index] : null;
+                            WeaponLibrary1 = (uint)Index < Libraries.AWeaponsR.Length ? Libraries.AWeaponsR[Index] : null;
+                            WeaponLibrary2 = (uint)Index < Libraries.AWeaponsL.Length ? Libraries.AWeaponsL[Index] : null;
                         }
                         else
                         {
@@ -550,7 +550,7 @@ namespace Client.MirObjects
                     case MirClass.Wizard:
 
                         #region Armours
-                        BodyLibrary = Armour < Libraries.CArmours.Length ? Libraries.CArmours[Armour] : Libraries.CArmours[0];
+                        BodyLibrary = (uint)Armour < Libraries.CArmours.Length ? Libraries.CArmours[Armour] : Libraries.CArmours[0];
                         HairLibrary = Hair < Libraries.CHair.Length ? Libraries.CHair[Hair] : null;
 						#endregion
 
@@ -615,7 +615,7 @@ namespace Client.MirObjects
             {
                 if (CurrentAction == MirAction.FishingCast || CurrentAction == MirAction.FishingWait || CurrentAction == MirAction.FishingReel)
                 {
-                    WeaponLibrary1 = 0 < Libraries.Fishing.Length ? Libraries.Fishing[Weapon - 49] : null;
+                    WeaponLibrary1 = (uint)(Weapon - 49) < Libraries.Fishing.Length ? Libraries.Fishing[Weapon - 49] : null;
                     WeaponLibrary2 = null;
                     WeaponOffSet = -632;
                 }
@@ -853,11 +853,15 @@ namespace Client.MirObjects
                 DrawLocation.Offset(-OffSetMove.X, -OffSetMove.Y);
             }
 
+#if PORTABLE
+            if (BodyLibrary != null && update) UpdateBodyBounds();
+#else
             if (BodyLibrary != null && update)
             {
                 FinalDrawLocation = DrawLocation.Add(BodyLibrary.GetOffSet(DrawFrame));
                 DisplayRectangle = new Rectangle(DrawLocation, BodyLibrary.GetTrueSize(DrawFrame));
             }
+#endif
 
             for (int i = 0; i < Effects.Count; i++)
                 Effects[i].Process();
@@ -1196,7 +1200,7 @@ namespace Client.MirObjects
                                 {
                                     uint targetID = (uint)action.Params[1];
                                     Point location = (Point)action.Params[2];
-                                    Network.Enqueue(new C.Magic { ObjectID = GameScene.User.ObjectID, Spell = Spell, Direction = Direction, TargetID = targetID, Location = location });
+                                    Network.Enqueue(new C.Magic { ObjectID = GameScene.User.ObjectID, Spell = Spell, Direction = Direction, TargetID = targetID, Location = location, SpellTargetLock = action.SpellTargetLock });
                                     MapControl.NextAction = CMain.Time + 1000;
                                     GameScene.SpellTime = CMain.Time + 1500; //Spell Delay
                                 }
@@ -1320,7 +1324,7 @@ namespace Client.MirObjects
                         case MirAction.MountWalking:
                         case MirAction.Sneek:
                             GameScene.LastRunTime = CMain.Time;
-                            Network.Enqueue(new C.Walk { Direction = Direction });
+                            Network.Enqueue(ClientCommands.Walk(Direction));
                             GameScene.Scene.MapControl.FloorValid = false;
                             GameScene.CanRun = true;
                             MapControl.NextAction = CMain.Time + 2500;
@@ -1349,7 +1353,7 @@ namespace Client.MirObjects
                             //CanSetAction = false;
                             break;
                         case MirAction.Mine:
-                            Network.Enqueue(new C.Attack { Direction = Direction, Spell = Spell.None });
+                            Network.Enqueue(ClientCommands.Attack(Direction));
                             GameScene.AttackTime = CMain.Time + (1400 - Math.Min(370, (User.Level * 14)));
                             MapControl.NextAction = CMain.Time + 2500;
                             break;
@@ -1413,7 +1417,7 @@ namespace Client.MirObjects
                                 }
                             }
 
-                            Network.Enqueue(new C.Attack { Direction = Direction, Spell = Spell });
+                            Network.Enqueue(ClientCommands.Attack(Direction, Spell));
 
                             if (Spell == Spell.Slaying)
                                 GameScene.User.Slaying = false;
@@ -1457,7 +1461,7 @@ namespace Client.MirObjects
                                 uint targetID = (uint)action.Params[1];
                                 Point location = (Point)action.Params[2];
 
-                                Network.Enqueue(new C.Magic { ObjectID = GameScene.User.ObjectID, Spell = Spell, Direction = Direction, TargetID = targetID, Location = location });
+                                Network.Enqueue(new C.Magic { ObjectID = GameScene.User.ObjectID, Spell = Spell, Direction = Direction, TargetID = targetID, Location = location, SpellTargetLock = action.SpellTargetLock });
 
                                 if (Spell == Spell.FlashDash)
                                 {
@@ -1540,6 +1544,7 @@ namespace Client.MirObjects
                             case Spell.DoubleSlash:
                                 FrameInterval = (int)(FrameInterval * 0.46f); //46% Animation Speed
                                 EffectFrameInterval = (int)(EffectFrameInterval * 0.46f);
+                                if (Settings.Effect) Effects.Add(SkillAccent.Motion(this, SkillCue.FirstCut));
 
                                 action = new QueuedAction { Action = MirAction.Attack4, Direction = Direction, Location = CurrentLocation, Params = new List<object>() };
                                 action.Params.Add(Spell);
@@ -1551,6 +1556,7 @@ namespace Client.MirObjects
                                 SoundManager.PlaySound(20000 + (ushort)Spell * 10);
                                 break;
                             case Spell.HalfMoon:
+                                if (Settings.Effect) Effects.Add(new BladeSweep(this));
                                 SoundManager.PlaySound(20000 + (ushort)Spell * 10);
                                 break;
 
@@ -1581,6 +1587,7 @@ namespace Client.MirObjects
                             case Spell.DoubleSlash:
                                 FrameInterval = (int)(FrameInterval * 0.46f); //46% Animation Speed
                                 EffectFrameInterval = (int)(EffectFrameInterval * 0.46f);
+                                if (Settings.Effect) Effects.Add(SkillAccent.Motion(this, SkillCue.ReturnCut));
 
                                 SoundManager.PlaySound(20000 + (ushort)Spell * 10 + 1);
                                 break;
@@ -1640,10 +1647,15 @@ namespace Client.MirObjects
 
                         switch (Spell)
                         {
+                            case Spell.StraightShot:
+                                if (Settings.Effect) Effects.Add(SkillAccent.Motion(this, SkillCue.DrawBow));
+                                break;
+
                             #region FireBall
 
                             case Spell.FireBall:
-                                Effects.Add(new Effect(Libraries.Magic, 0, 10, Frame.Count * FrameInterval, this));
+                                Effects.Add(new Effect(Libraries.Magic, 0, 10, Frame.Count * FrameInterval, this)
+                                    { Accent = new SkillAccent(SkillCue.FireGather, Direction) });
                                 SoundManager.PlaySound(20000 + (ushort)Spell * 10);
                                 break;
 
@@ -1652,7 +1664,8 @@ namespace Client.MirObjects
                             #region Healing
 
                             case Spell.Healing:
-                                Effects.Add(new Effect(Libraries.Magic, 200, 10, Frame.Count * FrameInterval, this));
+                                Effects.Add(new Effect(Libraries.Magic, 200, 10, Frame.Count * FrameInterval, this)
+                                    { Accent = new SkillAccent(SkillCue.HealGather, Direction) });
                                 SoundManager.PlaySound(20000 + (ushort)Spell * 10);
                                 break;
 
@@ -2584,13 +2597,15 @@ namespace Client.MirObjects
                                     case Spell.StraightShot:
                                         SoundManager.PlaySound(20000 + (ushort)Spell * 10 + 0);
                                         missile = CreateProjectile(1210, Libraries.Magic3, true, 5, 30, 5);
+                                        missile.Accent = new SkillAccent(SkillCue.ArrowFlight, Direction);
 
                                         if (missile.Target != null)
                                         {
                                             missile.Complete += (o, e) =>
                                             {
                                                 if (missile.Target.CurrentAction == MirAction.Dead) return;
-                                                missile.Target.Effects.Add(new Effect(Libraries.Magic3, 1370, 7, 600, missile.Target));
+                                                missile.Target.Effects.Add(new Effect(Libraries.Magic3, 1370, 7, 600, missile.Target)
+                                                    { Accent = new SkillAccent(SkillCue.ArrowImpact, missile) });
                                                 SoundManager.PlaySound(20000 + (ushort)Spell.StraightShot * 10 + 2);
                                             };
                                         }
@@ -2839,13 +2854,15 @@ namespace Client.MirObjects
                                     case Spell.FireBall:
                                         SoundManager.PlaySound(20000 + (ushort)Spell * 10 + 1);
                                         missile = CreateProjectile(10, Libraries.Magic, true, 6, 30, 4);
+                                        missile.Accent = new SkillAccent(SkillCue.FireFlight, Direction);
 
                                         if (missile.Target != null)
                                         {
                                             missile.Complete += (o, e) =>
                                             {
                                                 if (missile.Target.CurrentAction == MirAction.Dead) return;
-                                                missile.Target.Effects.Add(new Effect(Libraries.Magic, 170, 10, 600, missile.Target));
+                                                missile.Target.Effects.Add(new Effect(Libraries.Magic, 170, 10, 600, missile.Target)
+                                                    { Accent = new SkillAccent(SkillCue.FireImpact, missile) });
                                                 SoundManager.PlaySound(20000 + (ushort)Spell * 10 + 2);
                                             };
                                         }
@@ -2877,9 +2894,11 @@ namespace Client.MirObjects
                                     case Spell.Healing:
                                         SoundManager.PlaySound(20000 + (ushort)Spell * 10 + 1);
                                         if (ob == null)
-                                            MapControl.Effects.Add(new Effect(Libraries.Magic, 370, 10, 800, TargetPoint));
+                                            MapControl.Effects.Add(new Effect(Libraries.Magic, 370, 10, 800, TargetPoint)
+                                                { Accent = new SkillAccent(SkillCue.HealBloom, Direction) });
                                         else
-                                            ob.Effects.Add(new Effect(Libraries.Magic, 370, 10, 800, ob));
+                                            ob.Effects.Add(new Effect(Libraries.Magic, 370, 10, 800, ob)
+                                                { Accent = new SkillAccent(SkillCue.HealBloom, Direction) });
                                         break;
 
                                     #endregion
@@ -4877,7 +4896,9 @@ namespace Client.MirObjects
         public override void Draw()
         {
             DrawBehindEffects(Settings.Effect);
-
+#if PORTABLE
+            if (BodyFallbackActive) return;
+#endif
             float oldOpacity = DXManager.Opacity;
             if (Hidden && !DXManager.Blending) DXManager.SetOpacity(0.5F);
 
@@ -5189,7 +5210,11 @@ namespace Client.MirObjects
 
         public override bool MouseOver(Point p)
         {
+#if PORTABLE
+            return BodyMouseOver(p);
+#else
             return MapControl.MapLocation == CurrentLocation || BodyLibrary != null && BodyLibrary.VisiblePixel(DrawFrame + ArmourOffSet, p.Subtract(FinalDrawLocation), false);
+#endif
         }
 
         private void CreateNameLabel()
@@ -5241,6 +5266,7 @@ namespace Client.MirObjects
         public Point Location;
         public MirDirection Direction;
         public List<object> Params;
+        public bool SpellTargetLock;
     }
 
 }

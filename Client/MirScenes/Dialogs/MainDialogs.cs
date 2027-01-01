@@ -4,8 +4,10 @@ using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirObjects;
 using Client.MirSounds;
+#if !PORTABLE
 using SlimDX;
 using Font = System.Drawing.Font;
+#endif
 using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
@@ -112,7 +114,11 @@ namespace Client.MirScenes.Dialogs
                 Parent = this,
                 PressedIndex = 1908,
                 Sound = SoundList.ButtonA,
+#if PORTABLE
+                Hint = SkillArt.SkillsHint
+#else
                 Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.SkillsKey), CMain.InputKeys.GetKey(KeybindOptions.Skills))
+#endif
             };
             SkillButton.Click += (o, e) =>
             {
@@ -560,6 +566,20 @@ namespace Client.MirScenes.Dialogs
             WeightBar.Library.Draw(WeightBar.Index, section, WeightBar.DisplayLocation, Color.White, false);
         }
     }
+    internal static class ScrollKeys
+    {
+        // Child controls run before GameScene. A bound chord must reach the
+        // scene regardless of which page is open or how far it has scrolled.
+        internal static bool IsUnbound(Keys key)
+        {
+            if (key is not (Keys.Up or Keys.Down or Keys.Home or Keys.End or Keys.PageUp or Keys.PageDown))
+                return false;
+            foreach (var binding in CMain.InputKeys.Keylist)
+                if (binding.Matches(key, CMain.Alt, CMain.Shift, CMain.Ctrl, CMain.Tilde)) return false;
+            return true;
+        }
+    }
+
     public sealed class ChatDialog : MirImageControl
     {
         public List<ChatHistory> FullHistory = new List<ChatHistory>();
@@ -964,6 +984,13 @@ namespace Client.MirScenes.Dialogs
                     Text = History[i].Text,
                     Font = ChatFont,
                 };
+#if PORTABLE
+                if (!Libraries.Prguse.HasImages)
+                {
+                    temp.BackColour = Color.Transparent;
+                    temp.ForeColour = History[i].Type == ChatType.System ? Color.Wheat : Color.PaleTurquoise;
+                }
+#endif
                 temp.MouseWheel += ChatPanel_MouseWheel;
                 ChatLines.Add(temp);
 
@@ -1061,35 +1088,20 @@ namespace Client.MirScenes.Dialogs
 
         private void ChatPanel_KeyDown(object sender, KeyEventArgs e)
         {
-            switch (e.KeyCode)
+            if (!Visible || History.Count == 0 || !ScrollKeys.IsUnbound(e.KeyCode)) return;
+            int next = e.KeyCode switch
             {
-                case Keys.Up:
-                    if (StartIndex == 0) return;
-                    StartIndex--;
-                    break;
-                case Keys.Home:
-                    if (StartIndex == 0) return;
-                    StartIndex = 0;
-                    break;
-                case Keys.Down:
-                    if (StartIndex == History.Count - 1) return;
-                    StartIndex++;
-                    break;
-                case Keys.End:
-                    if (StartIndex == History.Count - 1) return;
-                    StartIndex = History.Count - 1;
-                    break;
-                case Keys.PageUp:
-                    if (StartIndex == 0) return;
-                    StartIndex -= LineCount;
-                    break;
-                case Keys.PageDown:
-                    if (StartIndex == History.Count - 1) return;
-                    StartIndex += LineCount;
-                    break;
-                default:
-                    return;
-            }
+                Keys.Up => StartIndex - 1,
+                Keys.Home => 0,
+                Keys.Down => StartIndex + 1,
+                Keys.End => History.Count - 1,
+                Keys.PageUp => StartIndex - LineCount,
+                Keys.PageDown => StartIndex + LineCount,
+                _ => StartIndex
+            };
+            next = Math.Clamp(next, 0, History.Count - 1);
+            if (next == StartIndex) return;
+            StartIndex = next;
             Update();
             e.Handled = true;
         }
@@ -1596,7 +1608,13 @@ namespace Client.MirScenes.Dialogs
             {
                 KeyNameLabels[i] = new MirLabel
                 {
+#if PORTABLE
+                    OutLine = true,
+                    OutLineColour = Color.Black,
+                    DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.Bottom,
+#else
                     Text = "F" + (i + 1),
+#endif
                     Font = new Font(Settings.FontName, 8F),
                     ForeColour = Color.White,
                     Parent = this,
@@ -1606,6 +1624,13 @@ namespace Client.MirScenes.Dialogs
                 };
             }
             OnMoving += SkillBar_OnMoving;
+#if PORTABLE
+            if (!Libraries.Prguse.HasImages)
+            {
+                _switchBindsButton.Visible = false;
+                SkillArt.Attach(this);
+            }
+#endif
         }
 
         private void SkillBar_OnMoving(object sender, MouseEventArgs e)
@@ -1615,6 +1640,7 @@ namespace Client.MirScenes.Dialogs
             Settings.SkillbarLocation[BarIndex, 1] = this.Location.Y;
         }
 
+#if !PORTABLE
         private string GetKey(int barindex, int i)
         {
             //KeybindOptions Type = KeybindOptions.Bar1Skill1;
@@ -1652,6 +1678,7 @@ namespace Client.MirScenes.Dialogs
                 return CMain.InputKeys.GetKey(KeybindOptions.Bar2Skill8);
             return "";
         }
+#endif
 
 
         void MagicKeyDialog_BeforeDraw(object sender, EventArgs e)
@@ -1664,7 +1691,7 @@ namespace Client.MirScenes.Dialogs
             HasSkill = false;
             foreach (var m in GameScene.User.Magics)
             {
-                if ((m.Key < (BarIndex * 8)+1) || (m.Key > ((BarIndex + 1) * 8)+1)) continue;
+                if (m.Key <= BarIndex * 8 || m.Key > (BarIndex + 1) * 8) continue;
                 HasSkill = true;
             }
 
@@ -1679,8 +1706,14 @@ namespace Client.MirScenes.Dialogs
                 Cells[i - 1].Index = -1;
 
                 int offset = BarIndex * 8;
+#if PORTABLE
+                string key = SkillArt.Binding(offset + i);
+                Cells[i - 1].Hint = key;
+                SkillArt.FitLabel(KeyNameLabels[i - 1], SkillArt.KeyText(offset + i, singleLine: true), 25, 14);
+#else
                 string key = GetKey(BarIndex, i);
                 KeyNameLabels[i - 1].Text = key;
+#endif
 
                 foreach (var m in GameScene.User.Magics)
                 {
@@ -1695,7 +1728,9 @@ namespace Client.MirScenes.Dialogs
                     Cells[i - 1].Hint = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.SkillMpCooldownKey), magic.Name,
                         (magic.BaseCost + (magic.LevelCost * magic.Level)), Functions.PrintTimeSpanFromMilliSeconds(magic.Delay), key);
 
+#if !PORTABLE
                     KeyNameLabels[i - 1].Text = "";
+#endif
                 }
             }
         }
@@ -1714,33 +1749,19 @@ namespace Client.MirScenes.Dialogs
 
             for (int i = 0; i < Cells.Length; i++)
             {
+                // A slow frame may skip the last 100 ms entirely. Clear stale
+                // overlays even if the player moved this skill to another slot.
+                int frame = -1;
                 foreach (var magic in GameScene.User.Magics)
                 {
-                    if (magic.Key != i + offset + 1) continue;
-
-                    int totalFrames = 22;
-                    long timeLeft = magic.CastTime + magic.Delay - CMain.Time;
-
-                    if (timeLeft < 100)
-                    {
-                        if (timeLeft > 0)
-                        {
-                            CoolDowns[i].Visible = false;
-                            // CoolDowns[i].Dispose();
-                        }
-                        else
-                            continue;
-                    }
-
-                    int delayPerFrame = (int)(magic.Delay / totalFrames);
-                    int startFrame = totalFrames - (int)(timeLeft / delayPerFrame);
-
-                    if ((CMain.Time <= magic.CastTime + magic.Delay))
-                    {
-                        CoolDowns[i].Visible = true;
-                        CoolDowns[i].Index = 1260 + startFrame;
-                    }
+                    if (magic.Key != i + offset + 1 || magic.Delay <= 0) continue;
+                    long elapsed = Math.Max(0, CMain.Time - magic.CastTime);
+                    if (elapsed < magic.Delay)
+                        frame = Math.Min(21, (int)(22d * elapsed / magic.Delay));
+                    break;
                 }
+                CoolDowns[i].Visible = frame >= 0;
+                if (frame >= 0) CoolDowns[i].Index = 1260 + frame;
             }
         }
 
@@ -2076,7 +2097,11 @@ namespace Client.MirScenes.Dialogs
             MapControl map = GameScene.Scene.MapControl;
             if (map == null) return;
 
+#if PORTABLE
+            MapNameLabel.Text = JevText.Translate(map.Title);
+#else
             MapNameLabel.Text = map.Title;
+#endif
             LocationLabel.Text = Functions.PointToString(MapObject.User.CurrentLocation);
 
             GameScene.Scene.MainDialog.SModeLabel.Location = new Point((GameScene.Scene.MiniMapDialog.Location.X - 3) - GameScene.Scene.MainDialog.Location.X,
@@ -2526,6 +2551,9 @@ namespace Client.MirScenes.Dialogs
     }
     public sealed class OptionDialog : MirImageControl
     {
+#if PORTABLE
+        internal readonly MirButton DisplayButton;
+#endif
         public MirButton SkillModeOn, SkillModeOff;
         public MirButton SkillBarOn, SkillBarOff;
         public MirButton EffectOn, EffectOff;
@@ -2804,6 +2832,12 @@ namespace Client.MirScenes.Dialogs
                 PressedIndex = 460
             };
             ObserveOff.Click += (o, e) => ToggleObserve(false);
+#if PORTABLE
+            DisplayButton = new MirButton { Parent = this };
+            DialogArt.Button(DisplayButton, (Size.Width - 180) / 2, Math.Max(318, Size.Height - 34), 180, 24,
+                Settings.Language == "Chinese" ? "画面设置…" : "Display settings…");
+            DisplayButton.Click += async (_, _) => await Program.Form.ShowDisplaySettings(DisplayButton);
+#endif
         }
 
         private void ToggleObserve(bool allow)
@@ -2816,18 +2850,37 @@ namespace Client.MirScenes.Dialogs
             });
         }
 
-        public void ToggleSkillButtons(bool Ctrl)
+        public bool ToggleSkillButtons(bool ctrl)
         {
-            foreach (KeyBind KeyCheck in CMain.InputKeys.Keylist)
+            // Only standard second-bar chords follow the mode switch. Custom
+            // primary and hero shortcuts must survive a Ctrl / tilde change.
+            var changed = CMain.InputKeys.Keylist.Where(key =>
+                key.function is >= KeybindOptions.Bar2Skill1 and <= KeybindOptions.Bar2Skill8 &&
+                key.Key == Keys.F1 + (key.function - KeybindOptions.Bar2Skill1) &&
+                key.RequireShift == 0 && key.RequireAlt == 2 &&
+                key.RequireCtrl == (ctrl ? 0 : 1) && key.RequireTilde == (ctrl ? 1 : 0)).ToArray();
+            if (changed.Length == 0) return true;
+            void SetMode(bool useCtrl)
             {
-                if (KeyCheck.Key == Keys.None)
-                    continue;
-                if ((KeyCheck.function < KeybindOptions.Bar1Skill1) || (KeyCheck.function > KeybindOptions.Bar2Skill8)) continue;
-                //need to test this 
-                if ((KeyCheck.RequireCtrl != 1) && (KeyCheck.RequireTilde != 1)) continue;
-                KeyCheck.RequireCtrl = (byte)(Ctrl ? 1 : 0);
-                KeyCheck.RequireTilde = (byte)(Ctrl ? 0 : 1);
+                foreach (var key in changed)
+                {
+                    key.RequireCtrl = (byte)(useCtrl ? 1 : 0);
+                    key.RequireTilde = (byte)(useCtrl ? 0 : 1);
+                }
             }
+            SetMode(ctrl);
+            try { CMain.InputKeys.Save(CMain.InputKeys.Keylist); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                SetMode(!ctrl);
+                MirMessageBox.Show(ex.Message);
+                return false;
+            }
+#if PORTABLE
+            GameScene.Scene.KeyboardLayoutDialog.UpdateText();
+            SkillArt.RefreshBindings(GameScene.Scene);
+#endif
+            return true;
         }
 
         private void SoundBar_MouseMove(object sender, MouseEventArgs e)
@@ -3276,7 +3329,9 @@ namespace Client.MirScenes.Dialogs
         public MirImageControl CoolDown;
         public bool HeroMagic;
 
+#if !PORTABLE
         string[] Prefixes = new string[] { "", "CTRL", "Shift" };
+#endif
 
         public MagicButton()
         {
@@ -3293,6 +3348,12 @@ namespace Client.MirScenes.Dialogs
             };
             SkillButton.Click += (o, e) =>
             {
+#if PORTABLE
+                if (HeroMagic && (GameScene.Hero == null || GameScene.Hero.Dead)) return;
+                byte first = HeroMagic ? (byte)17 : (byte)1;
+                var labels = Enumerable.Range(first, HeroMagic ? 8 : 16).Select(slot => SkillArt.KeyText(slot)).ToArray();
+                new AssignKeyPanel(Magic, first, labels) { Actor = HeroMagic ? GameScene.Hero : GameScene.User };
+#else
                 if (HeroMagic)
                 {
                     if (GameScene.Hero == null || GameScene.Hero.Dead)
@@ -3333,6 +3394,7 @@ namespace Client.MirScenes.Dialogs
                         })
                     { Actor = GameScene.User };
                 }
+#endif
             };
 
             LevelImage = new MirImageControl
@@ -3382,7 +3444,9 @@ namespace Client.MirScenes.Dialogs
                 AutoSize = true,
                 Parent = this,
                 Location = new Point(2, 2),
+#if !PORTABLE
                 NotControl = true,
+#endif
             };
 
             CoolDown = new MirImageControl
@@ -3419,10 +3483,15 @@ namespace Client.MirScenes.Dialogs
                     break;
             }
 
+#if PORTABLE
+            SkillArt.FitLabel(KeyLabel, SkillArt.KeyText(Magic.Key), 33, 31);
+            KeyLabel.Hint = Magic.Key == 0 ? "" : SkillArt.Binding(Magic.Key);
+#else
             KeyLabel.Text = Magic.Key == 0 ? string.Empty : string.Format("{0}{1}F{2}",
                 Prefixes[(Magic.Key - 1) / 8],
                 Magic.Key > 8 ? Environment.NewLine : string.Empty,
                 (Magic.Key - 1) % 8 + 1);
+#endif
 
             switch (magic.Spell)
             {  //Warrior
@@ -3865,15 +3934,27 @@ namespace Client.MirScenes.Dialogs
             {
                 FKeys[i] = new MirButton
                 {
+#if PORTABLE
+                    Index = 1656,
+#else
                     Index = 0,
+#endif
                     PressedIndex = 1,
                     Library = Libraries.Prguse,
                     Parent = this,
                     Location = new Point(17 + 32 * (i % 8) + 5 * (i % 8 / 4), 58 + 37 * (i / 8)),
                     Sound = SoundList.ButtonA,
+#if !PORTABLE
                     Text = keyStrings[i]
+#endif
                 };
                 int num = i + keyOffset;
+#if PORTABLE
+                FKeys[i].Hint = SkillArt.Binding(num);
+                FKeys[i].CenterText = true;
+                if (FKeys[i].Controls.OfType<MirLabel>().FirstOrDefault() is { } label)
+                    SkillArt.FitLabel(label,keyStrings[i],32,32);
+#endif
                 FKeys[i].Click += (o, e) =>
                 {
                     Key = (byte)num;
@@ -3894,7 +3975,7 @@ namespace Client.MirScenes.Dialogs
             }
 
             int key = Key - KeyOffset;
-            if (key < 0 || key > FKeys.Length) return;
+            if (key < 0 || key >= FKeys.Length) return;
 
             FKeys[key].Index = 1658;
             FKeys[key].HoverIndex = 1658;

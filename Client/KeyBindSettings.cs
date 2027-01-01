@@ -116,12 +116,19 @@
         public byte RequireShift = 0;
         public byte RequireAlt = 0;
         public byte RequireTilde = 0;
+
+        internal bool Matches(Keys key, bool alt, bool shift, bool ctrl, bool tilde)
+        {
+            static bool Match(byte rule, bool held) => rule == 2 || rule == (held ? 1 : 0);
+            return Key != Keys.None && Key == key && Match(RequireAlt, alt) && Match(RequireShift, shift)
+                && Match(RequireCtrl, ctrl) && Match(RequireTilde, tilde);
+        }
     }
 
 
     public class KeyBindSettings
     {
-        private static InIReader Reader = new InIReader(@".\KeyBinds.ini");
+        private readonly string fileName = Path.GetFullPath("./KeyBinds.ini");
         public List<KeyBind> Keylist = new List<KeyBind>();
         public List<KeyBind> DefaultKeylist = new List<KeyBind>();
 
@@ -130,31 +137,43 @@
             New(Keylist);
             New(DefaultKeylist);
 
-            if (!File.Exists(@".\KeyBinds.ini"))
+            if (File.Exists(fileName))
             {
-                Save(DefaultKeylist);
-                return;
+                try { Load(); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Console.Error.WriteLine($"Cannot read keyboard settings: {ex.Message}");
+                }
             }
-
-            Load();
         }
 
         public void Load()
         {
-            foreach (KeyBind Inputkey in Keylist)
+            var reader = new InIReader(fileName, buffered: true);
+            foreach (var binding in Keylist)
             {
-                Inputkey.RequireAlt = Reader.ReadByte(Inputkey.function.ToString(), "RequireAlt", Inputkey.RequireAlt);
-                Inputkey.RequireShift = Reader.ReadByte(Inputkey.function.ToString(), "RequireShift", Inputkey.RequireShift);
-                Inputkey.RequireTilde = Reader.ReadByte(Inputkey.function.ToString(), "RequireTilde", Inputkey.RequireTilde);
-                Inputkey.RequireCtrl = Reader.ReadByte(Inputkey.function.ToString(), "RequireCtrl", Inputkey.RequireCtrl);
-                string Input = Reader.ReadString(Inputkey.function.ToString(), "RequireKey", Inputkey.Key.ToString());
-                Enum.TryParse(Input, out Inputkey.Key);
-                
+                var defaults = DefaultKeylist.Single(item => item.function == binding.function);
+                string section = binding.function.ToString();
+                byte Modifier(string name, byte fallback)
+                {
+                    byte value = reader.ReadByte(section, name, fallback, writeWhenNull: false);
+                    return value <= 2 ? value : fallback;
+                }
+                binding.RequireAlt = Modifier("RequireAlt", defaults.RequireAlt);
+                binding.RequireShift = Modifier("RequireShift", defaults.RequireShift);
+                binding.RequireTilde = Modifier("RequireTilde", defaults.RequireTilde);
+                binding.RequireCtrl = Modifier("RequireCtrl", defaults.RequireCtrl);
+                string value = reader.ReadString(section, "RequireKey", defaults.Key.ToString(), writeWhenNull: false);
+                binding.Key = Enum.TryParse<Keys>(value, true, out var key) && Enum.IsDefined(key)
+                    && (uint)key < (uint)Keys.KeyCode && !value.Contains(',') ? key : defaults.Key;
             }
         }
 
         public void Save(List<KeyBind> keyList)
         {
+            // Keep the original sections, including settings from newer clients.
+            // Commit the entire profile once instead of rewriting it for every key.
+            var Reader = new InIReader(fileName, buffered: true);
             Reader.Write("Guide", "01", "RequireAlt,RequireShift,RequireTilde,RequireCtrl");
             Reader.Write("Guide", "02", "have 3 options: 0/1/2");
             Reader.Write("Guide", "03", "0 < you cannot have this key pressed to use the function");
@@ -175,6 +194,7 @@
                 Reader.Write(Inputkey.function.ToString(), "RequireCtrl", Inputkey.RequireCtrl);
                 Reader.Write(Inputkey.function.ToString(), "RequireKey", Inputkey.Key.ToString());
             }
+            Reader.Save();
         }
 
         public void New(List<KeyBind> list)
@@ -382,10 +402,7 @@
 
         public string GetKey(KeybindOptions Option, bool defaultKey = false)
         {
-            List<KeyBind> lst;
-
-            if (defaultKey) lst = CMain.InputKeys.DefaultKeylist;
-            else lst = CMain.InputKeys.Keylist;
+            var lst = defaultKey ? DefaultKeylist : Keylist;
 
             string output = "";
             for (int i = 0; i < lst.Count; i++)

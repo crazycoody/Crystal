@@ -1,8 +1,13 @@
 ﻿using Client.MirGraphics;
 using Client.MirSounds;
+#if !PORTABLE
 using SlimDX;
 using SlimDX.Direct3D9;
+#endif
 
+#if !PORTABLE
+using Font = System.Drawing.Font;
+#endif
 namespace Client.MirControls
 {
     public class MirControl : IDisposable
@@ -1001,9 +1006,9 @@ namespace Client.MirControls
             get { return CMain.Graphics == null ? 96f : CMain.Graphics.DpiX; }
         }
 
-        public virtual System.Drawing.Font ScaleFont(System.Drawing.Font font)
+        public virtual Font ScaleFont(Font font)
         {
-            var theFont = new System.Drawing.Font(font.Name, font.Size * 96f / FontDpiX, font.Style);
+            var theFont = new Font(font.Name, font.Size * 96f / FontDpiX, font.Style);
             font.Dispose();
             
             return theFont;

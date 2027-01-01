@@ -3,7 +3,9 @@ using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirObjects;
 using Client.MirSounds;
+#if !PORTABLE
 using Font = System.Drawing.Font;
+#endif
 using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
@@ -1411,6 +1413,7 @@ namespace Client.MirScenes.Dialogs
 
         private void NoticePanel_KeyDown(object sender, KeyEventArgs e)
         {
+            if (!NoticePage.Visible || !ScrollKeys.IsUnbound(e.KeyCode)) return;
             switch (e.KeyCode)
             {
                 case Keys.Up:
@@ -1707,6 +1710,7 @@ namespace Client.MirScenes.Dialogs
 
         private void MembersPanel_KeyDown(object sender, KeyEventArgs e)
         {
+            if (!MembersPage.Visible || !ScrollKeys.IsUnbound(e.KeyCode)) return;
             switch (e.KeyCode)
             {
                 case Keys.Up:

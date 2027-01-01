@@ -64,7 +64,7 @@ namespace Server.MirEnvir
         public bool ResetGS = false;
         public bool GuildRefreshNeeded;
 
-        private static readonly Regex AccountIDReg, PasswordReg, EMailReg, CharacterReg;
+        private static readonly Regex AccountIDReg, PasswordReg, EMailReg;
 
         public static int LoadVersion;
         public static int LoadCustomVersion;
@@ -87,6 +87,9 @@ namespace Server.MirEnvir
 
         public bool Running { get; private set; }
 
+        // 2027-01-01: report the bound port when a local host requests port zero.
+        public IPEndPoint GameEndPoint { get; private set; }
+
 
         private static uint _objectID;
         public uint ObjectID => ++_objectID;
@@ -102,6 +105,7 @@ namespace Server.MirEnvir
         private Thread _thread;
         private TcpListener _listener;
         private bool StatusPortEnabled = true;
+        private bool YieldBetweenTicks;
         public List<MirStatusConnection> StatusConnections = new List<MirStatusConnection>();
         private TcpListener _StatusPort;
         private int _sessionID;
@@ -183,7 +187,6 @@ namespace Server.MirEnvir
             AccountIDReg = new Regex(@"^[A-Za-z0-9]{" + Globals.MinAccountIDLength + "," + Globals.MaxAccountIDLength + "}$");
             PasswordReg = new Regex(@"^[A-Za-z0-9]{" + Globals.MinPasswordLength + "," + Globals.MaxPasswordLength + "}$");
             EMailReg = new Regex(@"\w+([-+.]\w+)*@\w+([-.]\w+)*\.\w+([-.]\w+)*");
-            CharacterReg = new Regex(@"^[\u4e00-\u9fa5_A-Za-z0-9]{" + Globals.MinCharacterNameLength + "," + Globals.MaxCharacterNameLength + "}$");
         }
 
         public static bool IsPasswordValid(string password)
@@ -1993,6 +1996,10 @@ namespace Server.MirEnvir
             return "true";
         }
 
+        // An embedded host may checkpoint its own account store. Run the callback
+        // between ticks so serialization cannot race a player's inventory update.
+        public Action AccountCheckpoint { get; set; }
+
         private void WorkLoop()
         {
             try
@@ -2001,6 +2008,7 @@ namespace Server.MirEnvir
 
                 var conTime = Time;
                 var saveTime = Time + Settings.SaveDelay * Settings.Minute;
+                var checkpointTime = Time + 15 * Settings.Second;
                 var userTime = Time + Settings.Minute * 5;
                 var lineMessageTime = Time + Settings.Minute * Settings.LineMessageTimer;
                 var processTime = Time + 1000;
@@ -2144,6 +2152,12 @@ namespace Server.MirEnvir
 
                         Process();
 
+                        if (AccountCheckpoint != null && Time >= checkpointTime)
+                        {
+                            checkpointTime = Time + 15 * Settings.Second;
+                            AccountCheckpoint();
+                        }
+
                         if (Time >= saveTime)
                         {
                             saveTime = Time + Settings.SaveDelay * Settings.Minute;
@@ -2174,8 +2188,7 @@ namespace Server.MirEnvir
                             });
                         }
 
-                        //   if (Players.Count == 0) Thread.Sleep(1);
-                        //   GC.Collect();
+                        if (YieldBetweenTicks) Thread.Sleep(1);
                     }
                 }
                 catch (Exception ex)
@@ -2566,6 +2579,14 @@ namespace Server.MirEnvir
             {
                 MessageQueue.Enqueue(ex);
             }
+        }
+
+        // Call on the world thread or while stopped, using the same format as SaveAccounts().
+        public byte[] SerializeAccounts()
+        {
+            using var stream = new MemoryStream();
+            SaveAccounts(stream);
+            return stream.ToArray();
         }
 
         private void SaveAccounts(Stream stream)
@@ -3251,10 +3272,16 @@ namespace Server.MirEnvir
             return bound;
         }
 
-        public void Start()
+        public void Start() => Start(StatusPortEnabled, YieldBetweenTicks);
+
+        // Local integration hosts can omit the status listener and share CPU
+        // with the client. Keep the established dedicated-server defaults.
+        public void Start(bool statusPortEnabled, bool yieldBetweenTicks)
         {
             if (Running || _thread != null) return;
 
+            StatusPortEnabled = statusPortEnabled;
+            YieldBetweenTicks = yieldBetweenTicks;
             Running = true;
 
             _thread = new Thread(WorkLoop) { IsBackground = true };
@@ -3338,44 +3365,15 @@ namespace Server.MirEnvir
 
             MessageQueue.Enqueue(GameLanguage.ServerTextMap.GetLocalization((ServerTextKeys.RecipesLoaded), RecipeInfoList.Count));
 
-            for (var i = 0; i < MapInfoList.Count; i++)
+            _attemptedMaps.Clear();
+            foreach (var info in MapInfoList)
             {
-                // Call CreateMap(), which adds the map to Envir.MapList
-                MapInfoList[i].CreateMap();
-
-                // Fetch the created map from Envir.MapList
-                Map map = MapList.FirstOrDefault(m => m.Info == MapInfoList[i]);
-
-                if (map != null)
-                {
-                    if (MapInfoList[i].GT)
-                    {
-                        GTMap gt = GTMapList.FirstOrDefault(x => x.Index == MapInfoList[i].GTIndex);
-                        if (gt != null)
-                        {
-                            gt.Maps.Add(map);
-                        }
-                        else
-                        {
-                            var GT = new GTMap()
-                            {
-                                Index = MapInfoList[i].GTIndex,
-                                Name = MapInfoList[i].Title,
-                                Price = Settings.BuyGTGold,
-                                Days = 0,
-                                Begin = 0,
-                                Leader = "None",
-                                Owner = "None",
-                            };
-                            GT.Maps.Add(map);
-
-                            GTMapList.Add(GT);
-                        }
-                    }
-                }
+                if (!MapsOnDemand || info.SafeZones.Any(zone => zone.StartPoint))
+                    CreateWorldMap(info);
             }
 
-            MessageQueue.Enqueue(GameLanguage.ServerTextMap.GetLocalization((ServerTextKeys.MapsLoaded), MapInfoList.Count));
+            MessageQueue.Enqueue(GameLanguage.ServerTextMap.GetLocalization(ServerTextKeys.MapsLoaded,
+                MapsOnDemand ? MapList.Count : MapInfoList.Count));
 
             for (var i = 0; i < ItemInfoList.Count; i++)
             {
@@ -3416,6 +3414,11 @@ namespace Server.MirEnvir
 
             LoadAccounts();
 
+            // Resolve saved locations on the world thread before advertising READY.
+            if (MapsOnDemand)
+                foreach (var index in CharacterList.Select(c => c.CurrentMapIndex).Distinct())
+                    GetMap(index);
+
             LoadGuilds();
 
             LoadConquests();
@@ -3432,6 +3435,7 @@ namespace Server.MirEnvir
                 _StatusPort.BeginAcceptTcpClient(StatusConnection, null);
             }
 
+            GameEndPoint = (IPEndPoint)_listener.LocalEndpoint;
             MessageQueue.Enqueue(GameLanguage.ServerTextMap.GetLocalization(ServerTextKeys.NetworkStarted));
         }
 
@@ -3455,6 +3459,7 @@ namespace Server.MirEnvir
         }
         private void StopNetwork()
         {
+            GameEndPoint = null;
             _listener.Stop();
             lock (Connections)
             {
@@ -4006,7 +4011,7 @@ namespace Server.MirEnvir
             }
 
 
-            if (!CharacterReg.IsMatch(p.Name))
+            if (!Globals.ValidCharacterName(p.Name))
             {
                 c.Enqueue(new ServerPackets.NewCharacter { Result = 1 });
                 return;
@@ -4076,7 +4081,7 @@ namespace Server.MirEnvir
                 return false;
             }
 
-            if (!CharacterReg.IsMatch(p.Name))
+            if (!Globals.ValidCharacterName(p.Name))
             {
                 c.Enqueue(new S.NewHero { Result = 1 });
                 return false;
@@ -4584,19 +4589,103 @@ namespace Server.MirEnvir
             return false;
         }
 
+        // A local single-threaded host can supply a read-only file index before
+        // Start. Dedicated servers still create every map in database order.
+        private IReadOnlyDictionary<int, string> _mapPaths;
+        private readonly HashSet<int> _attemptedMaps = new();
+        public bool MapsOnDemand => _mapPaths != null;
+
+        public void ConfigureOnDemandMaps(IReadOnlyDictionary<int, string> paths)
+        {
+            if (Running || Settings.Multithreaded)
+                throw new InvalidOperationException("Configure on-demand maps before starting a single-threaded world.");
+            _mapPaths = paths ?? throw new ArgumentNullException(nameof(paths));
+        }
+
+        public string ResolveMapPath(MapInfo info)
+        {
+            if (!MapsOnDemand) return Path.Combine(Settings.MapPath, info.FileName + ".map");
+            return _mapPaths.TryGetValue(info.Index, out var file) ? file : null;
+        }
+
+        private Map CreateWorldMap(MapInfo info)
+        {
+            // Prevent recursion through NPC initialization. Do not repeatedly try
+            // broken map files on each movement while the world remains open.
+            if (MapsOnDemand && !_attemptedMaps.Add(info.Index)) return null;
+            info.CreateMap();
+            var map = MapList.FirstOrDefault(m => m.Info == info);
+            if (MapsOnDemand)
+            {
+                MessageQueue.Enqueue(map == null
+                    ? $"Map load failed: #{info.Index} {info.FileName}.map ({info.Title})"
+                    : $"Map opened: #{info.Index} {info.FileName}.map ({info.Title}), {MapList.Count}/{MapInfoList.Count} active.");
+                if (map != null) ReportUnwalkableCells(map);
+            }
+            if (map == null || !info.GT) return map;
+
+            var gt = GTMapList.FirstOrDefault(x => x.Index == info.GTIndex);
+            if (gt == null)
+            {
+                gt = new GTMap
+                {
+                    Index = info.GTIndex, Name = info.Title, Price = Settings.BuyGTGold,
+                    Days = 0, Begin = 0, Leader = "None", Owner = "None"
+                };
+                GTMapList.Add(gt);
+            }
+            gt.Maps.Add(map);
+            return map;
+        }
+
+        private void ReportUnwalkableCells(Map map)
+        {
+            // Keep original movement conditions and coordinates. A destination
+            // can only be checked once that map's terrain is actually available.
+            foreach (var npc in map.Info.NPCs)
+                if (!map.ValidPoint(npc.Location))
+                    MessageQueue.Enqueue($"Skipped NPC #{npc.Index} {npc.Name}: blocked cell on #{map.Info.Index} {map.Info.FileName}.map {npc.Location}.");
+            foreach (var from in MapInfoList)
+            {
+                foreach (var move in from.Movements)
+                {
+                    bool blockedSource = from == map.Info && !map.ValidPoint(move.Source);
+                    bool blockedTarget = move.MapIndex == map.Info.Index && !map.ValidPoint(move.Destination);
+                    if (blockedSource || blockedTarget)
+                        MessageQueue.Enqueue($"Blocked movement cell on #{map.Info.Index} {map.Info.FileName}.map: " +
+                            $"#{from.Index} {move.Source} -> #{move.MapIndex} {move.Destination}.");
+                }
+            }
+        }
+
         public Map GetMap(int index)
         {
-            return MapList.FirstOrDefault(t => t.Info.Index == index);
+            var active = MapList.FirstOrDefault(t => t.Info.Index == index);
+            if (active != null || !MapsOnDemand) return active;
+            var info = GetMapInfo(index);
+            return info != null ? CreateWorldMap(info) : null;
+        }
+
+        private Map FindMap(Func<MapInfo, bool> match)
+        {
+            if (!MapsOnDemand) return MapList.FirstOrDefault(t => match(t.Info));
+            foreach (var info in MapInfoList.Where(match))
+            {
+                var map = GetMap(info.Index);
+                if (map != null) return map;
+            }
+            return null;
         }
 
         public Map GetMap(string name, bool strict = true)
         {
-            return MapList.FirstOrDefault(t => strict ? string.Equals(t.Info.Title, name, StringComparison.CurrentCultureIgnoreCase) : t.Info.Title.StartsWith(name, StringComparison.CurrentCultureIgnoreCase));
+            return FindMap(info => strict ? string.Equals(info.Title, name, StringComparison.CurrentCultureIgnoreCase)
+                : info.Title.StartsWith(name, StringComparison.CurrentCultureIgnoreCase));
         }
 
         public Map GetWorldMap(string name)
         {
-            return MapList.FirstOrDefault(t => t.Info.Title.StartsWith(name, StringComparison.CurrentCultureIgnoreCase) && t.Info.BigMap > 0);
+            return FindMap(info => info.Title.StartsWith(name, StringComparison.CurrentCultureIgnoreCase) && info.BigMap > 0);
         }
 
         public MapInfo GetMapInfo(int index)
@@ -4608,6 +4697,15 @@ namespace Server.MirEnvir
         {
             if (instanceValue < 0) instanceValue = 0;
             if (instanceValue > 0) instanceValue--;
+
+            if (MapsOnDemand)
+            {
+                // Instance numbers refer to the order in the database, regardless
+                // of the order in which a player first visited these maps.
+                var info = MapInfoList.Where(m => string.Equals(m.FileName, name, StringComparison.CurrentCultureIgnoreCase))
+                    .ElementAtOrDefault(instanceValue);
+                return info != null ? GetMap(info.Index) : null;
+            }
 
             var instanceMapList = MapList.Where(t => string.Equals(t.Info.FileName, name, StringComparison.CurrentCultureIgnoreCase)).ToList();
             return instanceValue < instanceMapList.Count() ? instanceMapList[instanceValue] : null;
@@ -4650,14 +4748,28 @@ namespace Server.MirEnvir
             return null;
         }
 
+        private NPCObject FindNPC(Func<NPCInfo, bool> match)
+        {
+            if (!MapsOnDemand) return MapList.SelectMany(map => map.NPCs).FirstOrDefault(n => match(n.Info));
+            // Search metadata first, preserving the original map and NPC order.
+            var matches = NPCInfoList.Where(match).ToLookup(n => n.MapIndex);
+            foreach (var info in MapInfoList)
+            {
+                if (!matches.Contains(info.Index)) continue;
+                var npc = GetMap(info.Index)?.NPCs.FirstOrDefault(n => match(n.Info));
+                if (npc != null) return npc;
+            }
+            return null;
+        }
+
         public NPCObject GetNPC(string name)
         {
-            return MapList.SelectMany(t1 => t1.NPCs.Where(t => t.Info.Name == name)).FirstOrDefault();
+            return FindNPC(info => info.Name == name);
         }
 
         public NPCObject GetWorldMapNPC(string name)
         {
-            return MapList.SelectMany(t1 => t1.NPCs.Where(t => t.Info.GameName.StartsWith(name, StringComparison.CurrentCultureIgnoreCase) && t.Info.ShowOnBigMap)).FirstOrDefault();
+            return FindNPC(info => info.ShowOnBigMap && info.GameName.StartsWith(name, StringComparison.CurrentCultureIgnoreCase));
         }
 
         public MonsterInfo GetMonsterInfo(int id, bool strict = false)

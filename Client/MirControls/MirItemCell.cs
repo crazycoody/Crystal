@@ -318,7 +318,7 @@ namespace Client.MirControls
         }
         public override void OnMouseDoubleClick(MouseEventArgs e)
         {
-            if (Locked) return;
+            if (Locked || GameScene.Observing || GameScene.Scene.InventoryDialog.DeleteMode) return;
 
             if (GameScene.PickedUpGold || GridType == MirGridType.Inspect || GridType == MirGridType.TrustMerchant || GridType == MirGridType.Craft) return;
 
@@ -371,7 +371,7 @@ namespace Client.MirControls
 
         public void UseItem()
         {
-            if (Locked || GridType == MirGridType.Inspect || GridType == MirGridType.TrustMerchant || GridType == MirGridType.GuildStorage || GridType == MirGridType.Craft) return;
+            if (GameScene.Observing || Item == null || Locked || GridType == MirGridType.Inspect || GridType == MirGridType.TrustMerchant || GridType == MirGridType.GuildStorage || GridType == MirGridType.Craft) return;
 
             if (!HeroGridType && MapObject.User.Fishing) return;
             if (MapObject.User.RidingMount && Item.Info.Type != ItemType.Scroll && Item.Info.Type != ItemType.Potion && Item.Info.Type != ItemType.Torch) return;
@@ -543,9 +543,11 @@ namespace Client.MirControls
                         if (CMain.Time < GameScene.UseItemTime) return;
                         if (Item.Info.Type == ItemType.Potion && Item.Info.Shape == 4)
                         {
+                            var pendingItem = Item;
                             MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AreYouWantUsePotion), MirMessageBoxButtons.YesNo);
                             messageBox.YesButton.Click += (o, e) =>
                             {
+                                if (IsDisposed || Locked || GameScene.Observing || Item != pendingItem || CMain.Time < GameScene.UseItemTime) return;
                                 Network.Enqueue(new C.UseItem { UniqueID = Item.UniqueID, Grid = GridType });
 
                                 if (Item.Count == 1 && ItemSlot < GameScene.User.BeltIdx)
@@ -559,6 +561,7 @@ namespace Client.MirControls
                                         }
                                 }
 
+                                Locked = true;
                                 GameScene.UseItemTime = CMain.Time + 100;
                                 PlayItemSound();
                             };
@@ -831,7 +834,8 @@ namespace Client.MirControls
                 }
                 else
                 {
-                    itemCell = i < (GameScene.User.Inventory.Length - GameScene.User.BeltIdx) ? GameScene.Scene.InventoryDialog.Grid[i] : GameScene.Scene.BeltDialog.Grid[i - GameScene.User.Inventory.Length];
+                    int bagSlots = GameScene.User.Inventory.Length - GameScene.User.BeltIdx;
+                    itemCell = i < bagSlots ? GameScene.Scene.InventoryDialog.Grid[i] : GameScene.Scene.BeltDialog.Grid[i - bagSlots];
                 }
 
                 if (itemCell.Item != null) continue;
@@ -922,7 +926,8 @@ namespace Client.MirControls
                 }
                 else
                 {
-                    itemCell = i < (GameScene.Hero.Inventory.Length - GameScene.User.HeroBeltIdx) ? GameScene.Scene.HeroInventoryDialog.Grid[i] : GameScene.Scene.HeroBeltDialog.Grid[i - GameScene.Hero.Inventory.Length];
+                    int bagSlots = GameScene.Hero.Inventory.Length - GameScene.User.HeroBeltIdx;
+                    itemCell = i < bagSlots ? GameScene.Scene.HeroInventoryDialog.Grid[i] : GameScene.Scene.HeroBeltDialog.Grid[i - bagSlots];
                 }
 
                 if (itemCell.Item != null) continue;
@@ -2508,8 +2513,26 @@ namespace Client.MirControls
             return true;
         }
 
+#if PORTABLE
+        protected override void DrawBorder()
+        {
+            // The portable bag and belt already paint their own selected/hovered slot.
+            if (Parent is InventoryDialog or BeltDialog && !Libraries.Prguse.HasImages) return;
+            base.DrawBorder();
+        }
+#endif
+
         protected internal override void DrawControl()
         {
+#if PORTABLE
+            if (Library == Libraries.Items && !Library.HasImages)
+            {
+                DialogArt.Cell(this);
+                if (Item != null || ShadowItem != null) CreateDisposeLabel();
+                else DisposeCountLabel();
+                return;
+            }
+#endif
             if (Item != null && GameScene.SelectedCell != this && Locked != true)
             {
                 CreateDisposeLabel();
@@ -2627,7 +2650,11 @@ namespace Client.MirControls
                 CountLabel.Text = Item.Count.ToString("###0");
             }
 
-            CountLabel.Location = new Point(Size.Width - CountLabel.Size.Width, Size.Height - CountLabel.Size.Height);
+            int y = Size.Height - CountLabel.Size.Height;
+#if PORTABLE
+            if (Parent is InventoryDialog or BeltDialog && !Libraries.Prguse.HasImages) y -= 4;
+#endif
+            CountLabel.Location = new Point(Size.Width - CountLabel.Size.Width, y);
         }
         private void DisposeCountLabel()
         {

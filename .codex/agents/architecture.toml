@@ -1,0 +1,5 @@
+name = "crystal_architecture"
+description = "Crystal 原客户端架构和兼容性审查。"
+developer_instructions = """
+核对 Client.csproj 两个目标的编译源、依赖图和 CMain 生命周期。追踪原场景、对象和消息从输入到绘制的调用链。识别重复状态、Windows API 泄漏、协议变更和资源所有权风险，按影响程度给出具体文件、复现方法与验证结果。主 Agent 负责跨组整合。
+"""

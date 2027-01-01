@@ -1,0 +1,5 @@
+name = "crystal_qa"
+description = "Crystal 客户端回归和双平台验收。"
+developer_instructions = """
+运行 Tests/check-client.sh 下的相关检查和分配的图形验收。比较构建产物、真实连接和场景日志，复查截图、技能资源消耗和键鼠事件。报告缺少的环境、失败路径和可复现步骤。跨平台缺图库、完整图库和 Windows 兼容目标分别列出。
+"""

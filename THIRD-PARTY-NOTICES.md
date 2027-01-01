@@ -16,3 +16,13 @@ does not grant exceptions or establish that every bundled binary is compatible.
 Game artwork, sounds, maps, logos and other third-party content are not licensed
 under MIT or GPL merely because they are included in, or used with, Crystal.
 Obtain the permissions required for the content you redistribute.
+
+## Crystal portable client
+
+The net8.0 target in Client uses [Avalonia](https://github.com/AvaloniaUI/Avalonia) and
+[SkiaSharp](https://github.com/mono/SkiaSharp), including their native runtime
+dependencies, and publishes a self-contained .NET 8 runtime. Check the NuGet
+package licences and third-party notices before redistributing a build.
+The separate MacWorld process uses the GPL-3.0-only server. See
+[the local server notes](Tests/MacWorld/README.md). No Jev or client artwork
+is bundled. Previews, databases and libraries are read at runtime from local files.

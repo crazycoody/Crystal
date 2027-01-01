@@ -17,6 +17,34 @@ namespace Client.MirObjects
         }
 
         public Size Size;
+#if PORTABLE
+        private bool fallback;
+        private bool currency;
+        private ItemType? kind;
+        private string caption;
+
+        private void PrepareFallback(bool gold)
+        {
+            fallback = Size.IsEmpty;
+            if (!fallback) return;
+            currency = gold;
+            Size = new Size(26, 24);
+            caption = GroundDropArt.ItemName(Name);
+            // A floor packet contains a sprite ID, not an item index. Use known item info
+            // for the placeholder shape only when both name and appearance agree.
+            if (!gold) kind = GameScene.ItemInfoList.Find(i => i.Image == DrawFrame &&
+                (Name == i.FriendlyName || Name.StartsWith(i.FriendlyName + " (", StringComparison.Ordinal)))?.Type;
+        }
+
+        private void DrawCaption(int? offset)
+        {
+            string label = GroundDropArt.Caption(this, caption, offset);
+            if (label == null) return;
+            Color color = currency ? Color.Wheat : NameColour.A == 0 ? Color.White : NameColour;
+            NameLabel = GetOrCreateLabel(label, color, Color.Transparent, false, true);
+            GroundDropArt.LabelDrop(this, offset);
+        }
+#endif
 
 
         public ItemObject(uint objectID) : base(objectID)
@@ -37,6 +65,9 @@ namespace Client.MirObjects
             DrawFrame = info.Image;
 
             Size = BodyLibrary.GetTrueSize(DrawFrame);
+#if PORTABLE
+            PrepareFallback(false);
+#endif
 
             DrawY = CurrentLocation.Y;
             
@@ -64,11 +95,21 @@ namespace Client.MirObjects
                 DrawFrame = 116;
 
             Size = BodyLibrary.GetTrueSize(DrawFrame);
+#if PORTABLE
+            PrepareFallback(true);
+#endif
 
             DrawY = CurrentLocation.Y;
         }
         public override void Draw()
         {
+#if PORTABLE
+            if (fallback)
+            {
+                GroundDropArt.Draw(this, currency, kind);
+                return;
+            }
+#endif
             if (BodyLibrary != null)
                 BodyLibrary.Draw(DrawFrame, DrawLocation, DrawColour);
         }
@@ -91,6 +132,13 @@ namespace Client.MirObjects
 
         public override void DrawName()
         {
+#if PORTABLE
+            if (fallback)
+            {
+                DrawCaption(null);
+                return;
+            }
+#endif
             CreateLabel(Color.Transparent, false, true);
 
             if (NameLabel == null) return;
@@ -112,6 +160,13 @@ namespace Client.MirObjects
 
         public void DrawName(int y)
         {
+#if PORTABLE
+            if (fallback)
+            {
+                DrawCaption(y);
+                return;
+            }
+#endif
             CreateLabel(Color.FromArgb(100, 0, 24, 48), true, false);
 
             NameLabel.Location = new Point(

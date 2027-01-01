@@ -57,6 +57,7 @@ namespace Client.MirObjects
 
         public bool Slaying, Thrusting, HalfMoon, CrossHalfMoon, DoubleSlash, TwinDrakeBlade, FlamingSword;
         public ClientMagic NextMagic;
+        public bool NextMagicTargetLock;
         public Point NextMagicLocation;
         public MapObject NextMagicObject;
         public MirDirection NextMagicDirection;
@@ -818,6 +819,7 @@ namespace Client.MirObjects
         public void ClearMagic()
         {
             NextMagic = null;
+            NextMagicTargetLock = false;
             NextMagicDirection = 0;
             NextMagicLocation = Point.Empty;
             NextMagicObject = null;

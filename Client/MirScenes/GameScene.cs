@@ -3,9 +3,11 @@ using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirObjects;
 using Client.MirSounds;
+#if !PORTABLE
 using SlimDX;
 using SlimDX.Direct3D9;
 using Font = System.Drawing.Font;
+#endif
 using S = ServerPackets;
 using C = ClientPackets;
 using Effect = Client.MirObjects.Effect;
@@ -249,6 +251,11 @@ namespace Client.MirScenes
         public static uint Gold, Credit;
         public static long InspectTime;
         public bool ShowReviveMessage;
+        internal MirMessageBox RevivePrompt { get; private set; }
+        internal MirLabel ReviveButton { get; }
+        internal bool RevivePending => reviveRequestedUntil > CMain.Time;
+        private long reviveRequestedUntil;
+        private MirMessageBox rescuePrompt;
 
 
         public bool NewMail;
@@ -290,6 +297,13 @@ namespace Client.MirScenes
 
             MainDialog = new MainDialog { Parent = this };
             ChatDialog = new ChatDialog { Parent = this };
+#if PORTABLE
+            if (!Libraries.Prguse.HasImages)
+            {
+                ChatDialog.Location = new Point(25, Settings.ScreenHeight - 108);
+                ChatDialog.ChatTextBox.Size = new Size(380,20);
+            }
+#endif
             ChatControl = new ChatControlBar { Parent = this };
             InventoryDialog = new InventoryDialog { Parent = this };
             BeltDialog = new BeltDialog { Parent = this };
@@ -307,7 +321,6 @@ namespace Client.MirScenes
             NPCAwakeDialog = new NPCAwakeDialog { Parent = this, Visible = false, Location = new Point(0, GameScene.Scene.NPCDialog.Size.Height) };
 
             HelpDialog = new HelpDialog { Parent = this, Visible = false };
-            KeyboardLayoutDialog = new KeyboardLayoutDialog { Parent = this, Visible = false };
             NoticeDialog = new NoticeDialog { Parent = this, Visible = false };
 
             MountDialog = new MountDialog { Parent = this, Visible = false };
@@ -394,6 +407,18 @@ namespace Client.MirScenes
             TimerControl = new TimerDialog { Parent = this, Visible = false };
             CompassControl = new CompassDialog { Parent = this, Visible = false };
             RollControl = new RollDialog { Parent = this, Visible = false };
+
+            ReviveButton = new MirLabel
+            {
+                Parent = this, Visible = false, NotControl = false,
+                Text = Settings.Language == "Chinese" ? "回城复活" : "Return to town",
+                AutoSize = false, Size = new Size(172, 38),
+                DrawFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter,
+                Font = new Font(Settings.FontName, 11F),
+                BackColour = Color.FromArgb(238, 13, 33, 42), ForeColour = Color.Wheat,
+                Border = true, BorderColour = Color.FromArgb(222, 177, 118)
+            };
+            ReviveButton.Click += (_, _) => AskTownRevive();
 
             for (int i = 0; i < OutputLines.Length; i++)
                 OutputLines[i] = new MirLabel
@@ -486,7 +511,11 @@ namespace Client.MirScenes
                             color = Color.DeepPink;
                             break;
                         default:
+#if PORTABLE
+                            color = Libraries.Prguse.HasImages ? Color.LimeGreen : Color.FromArgb(117,234,217);
+#else
                             color = Color.LimeGreen;
+#endif
                             break;
                     }
 
@@ -511,24 +540,12 @@ namespace Client.MirScenes
 
             foreach (KeyBind KeyCheck in CMain.InputKeys.Keylist)
             {
-                if (KeyCheck.Key == Keys.None)
-                    continue;
-                if (KeyCheck.Key != e.KeyCode)
-                    continue;
+                if (!KeyCheck.Matches(e.KeyCode, CMain.Alt, CMain.Shift, CMain.Ctrl, CMain.Tilde)) continue;
                 if (KeyCheck.Key == Keys.Insert && e.KeyCode == Keys.Insert && e.Modifiers == Keys.Control)
                 {
                     //When Ctrl is held down, KeyData=Insert | Control, the system may mistakenly recognize it as Keys.Insert, requiring special judgment to be added.
                     continue;
                 }
-                if ((KeyCheck.RequireAlt != 2) && (KeyCheck.RequireAlt != (CMain.Alt ? 1 : 0)))
-                    continue;
-                if ((KeyCheck.RequireShift != 2) && (KeyCheck.RequireShift != (CMain.Shift ? 1 : 0)))
-                    continue;
-                if ((KeyCheck.RequireCtrl != 2) && (KeyCheck.RequireCtrl != (CMain.Ctrl ? 1 : 0)))
-                    continue;
-                if ((KeyCheck.RequireTilde != 2) && (KeyCheck.RequireTilde != (CMain.Tilde ? 1 : 0)))
-                    continue;
-                //now run the real code
                 switch (KeyCheck.function)
                 {
                     case KeybindOptions.Bar1Skill1: UseSpell(1); break;
@@ -726,6 +743,7 @@ namespace Client.MirScenes
                         BeltDialog.Flip();
                         break;
                     case KeybindOptions.Pickup:
+                        if (MapControl?.PickupDestination != null) MapControl.AutoPath = false;
                         if (CMain.Time > PickUpTime)
                         {
                             PickUpTime = CMain.Time + 200;
@@ -889,18 +907,11 @@ namespace Client.MirScenes
 
         public void ChangeSkillMode(bool? ctrl)
         {
-            if (Settings.SkillMode || ctrl == true)
-            {
-                Settings.SkillMode = false;
-                GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SkillModeCtrl), ChatType.Hint);
-                GameScene.Scene.OptionDialog.ToggleSkillButtons(true);
-            }
-            else if (!Settings.SkillMode || ctrl == false)
-            {
-                Settings.SkillMode = true;
-                GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SkillModeTilde), ChatType.Hint);
-                GameScene.Scene.OptionDialog.ToggleSkillButtons(false);
-            }
+            bool useCtrl = ctrl ?? Settings.SkillMode;
+            if (!OptionDialog.ToggleSkillButtons(useCtrl)) return;
+            Settings.SkillMode = !useCtrl;
+            ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(
+                useCtrl ? ClientTextKeys.SkillModeCtrl : ClientTextKeys.SkillModeTilde), ChatType.Hint);
         }
 
         public void ChangePetMode()
@@ -1106,6 +1117,7 @@ namespace Client.MirScenes
                     break;
                 default:
                     actor.NextMagic = magic;
+                    actor.NextMagicTargetLock = CMain.SpellTargetLock;
                     actor.NextMagicLocation = MapControl.MapLocation;
                     actor.NextMagicObject = MapObject.MouseObject;
                     actor.NextMagicDirection = MapControl.MouseDirection();
@@ -1141,7 +1153,12 @@ namespace Client.MirScenes
             if (CMain.Time >= LogTime)
             {
                 //If Last Combat < 10 CANCEL
-                MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.LogOutTip), MirMessageBoxButtons.YesNo);
+                string prompt = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.LogOutTip);
+#if PORTABLE
+                if (Program.QuickPlay)
+                    prompt = Settings.Language == "Chinese" ? "返回本机选角页？" : "Return to local character selection?";
+#endif
+                MirMessageBox messageBox = new MirMessageBox(prompt, MirMessageBoxButtons.YesNo);
                 messageBox.YesButton.Click += (o, e) =>
                 {
                     Network.Enqueue(new C.LogOut());
@@ -1159,6 +1176,9 @@ namespace Client.MirScenes
         {
             if (MapControl != null && !MapControl.IsDisposed)
                 MapControl.DrawControl();
+#if PORTABLE
+            if (!Libraries.Prguse.HasImages) FieldArt.Instance.Hud(this);
+#endif
             base.DrawControl();
 
 
@@ -1174,11 +1194,20 @@ namespace Client.MirScenes
                 if (p.Y + imgSize.Height >= Settings.ScreenHeight)
                     p.Y = Settings.ScreenHeight - imgSize.Height;
 
+#if PORTABLE
+                if (!Libraries.Items.HasImages) DialogArt.Cursor(image, CMain.MPoint);
+                else
+#endif
                 Libraries.Items.Draw(image, p.X, p.Y);
             }
 
-            for (int i = 0; i < OutputLines.Length; i++)
-                OutputLines[i].Draw();
+#if PORTABLE
+            if (!Libraries.Prguse.HasImages)
+                FieldArt.Instance.Notifications(this);
+            else
+#endif
+                for (int i = 0; i < OutputLines.Length; i++)
+                    OutputLines[i].Draw();
         }
         public override void Process()
         {
@@ -1266,24 +1295,21 @@ namespace Client.MirScenes
                 GuildBuffLabel.Location = new Point(x, y);
             }
 
-            if (!User.Dead) ShowReviveMessage = false;
-
-            if (ShowReviveMessage && CMain.Time > User.DeadTime && User.CurrentAction == MirAction.Dead)
+            if (!User.Dead || Observing)
             {
-                ShowReviveMessage = false;
-                MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.DiedTip), MirMessageBoxButtons.YesNo, false);
-
-                messageBox.YesButton.Click += (o, e) =>
+                if (ShowReviveMessage || ReviveButton.Visible || RevivePrompt != null || rescuePrompt != null || reviveRequestedUntil != 0)
+                    ClearReviveControls();
+            }
+            else if (CMain.Time > User.DeadTime && User.CurrentAction == MirAction.Dead)
+            {
+                if (ShowReviveMessage) AskTownRevive();
+                bool show = !RevivePending && RevivePrompt == null && rescuePrompt == null;
+                if (show)
                 {
-                    if (User.Dead) Network.Enqueue(new C.TownRevive());
-                };
-
-                messageBox.AfterDraw += (o, e) =>
-                {
-                    if (!User.Dead) messageBox.Dispose();
-                };
-
-                messageBox.Show();
+                    ReviveButton.Location = new Point((Settings.ScreenWidth - ReviveButton.Size.Width) / 2, Settings.ScreenHeight - 174);
+                    if (!ReviveButton.Visible) ReviveButton.BringToFront();
+                }
+                ReviveButton.Visible = show;
             }
 
             BuffsDialog.Process();
@@ -1325,7 +1351,15 @@ namespace Client.MirScenes
 
             for (int i = 0; i < Scene.SkillBarDialogs.Count; i++)
             {
-                if (i * 2 > Settings.SkillbarLocation.Length) break;
+                if (i * 2 >= Settings.SkillbarLocation.Length) break;
+#if PORTABLE
+                if (!Libraries.Prguse.HasImages)
+                {
+                    Scene.SkillBarDialogs[i].Location = SkillArt.Position(i,
+                        new Point(Settings.SkillbarLocation[i, 0], Settings.SkillbarLocation[i, 1]));
+                    continue;
+                }
+#endif
                 if ((Settings.SkillbarLocation[i, 0] > Settings.Resolution - 100) || (Settings.SkillbarLocation[i, 1] > 700))
                     continue; //in theory you'd want the y coord to be validated based on resolution, but since client only allows for wider screens and not higher :(
                 Scene.SkillBarDialogs[i].Location = new Point(Settings.SkillbarLocation[i, 0], Settings.SkillbarLocation[i, 1]);
@@ -2135,7 +2169,7 @@ namespace Client.MirScenes
             MapControl = new MapControl
             {
                 Index = p.MapIndex,
-                FileName = Path.Combine(Settings.MapPath, p.FileName + ".map"),
+                FileName = Settings.ResolveMap(p.FileName),
                 Title = p.Title,
                 MiniMap = p.MiniMap,
                 BigMap = p.BigMap,
@@ -2219,8 +2253,33 @@ namespace Client.MirScenes
             BigMapDialog.SetTargetMap(info.MapIndex);
             BigMapDialog.SetTargetNPC(info.NPCIndex);
         }
+        private bool CheckPlayerPosition(Point location)
+        {
+            if (MapControl?.M2CellInfo != null && MapControl.InBounds(location)) return true;
+
+            // A client map from a different release can be smaller than the server's.
+            // Reject this session before changing the player or indexing a cell.
+            string file = Path.GetFileName(MapControl?.FileName);
+            string size = $"{MapControl?.Width ?? 0} × {MapControl?.Height ?? 0}";
+            string coords = $"({location.X}, {location.Y})";
+            bool chinese = Settings.Language == "Chinese";
+            string message = chinese
+                ? $"服务器坐标 {coords} 超出本机地图范围。\n{file}  {size}\n请检查地图版本。"
+                : $"Server position {coords} is outside the local map.\n{file}  {size}\nCheck your map version.";
+#if PORTABLE
+            ReconnectScene.ShowPrompt(false, message);
+#else
+            Network.Disconnect();
+            Dispose();
+            ActiveScene = new LoginScene();
+            ActiveScene.Shown += (_, _) => MirMessageBox.Show(message);
+#endif
+            return false;
+        }
+
         private void UserInformation(S.UserInformation p)
         {
+            if (!CheckPlayerPosition(p.Location)) return;
             User = new UserObject(p.ObjectID);
             User.Load(p);
             MainDialog.PModeLabel.Visible = User.Class == MirClass.Wizard || User.Class == MirClass.Taoist;
@@ -2243,6 +2302,7 @@ namespace Client.MirScenes
 
         private void UserLocation(S.UserLocation p)
         {
+            if (!CheckPlayerPosition(p.Location)) return;
             MapControl.NextAction = 0;
             if (User.CurrentLocation == p.Location && User.Direction == p.Direction) return;
 
@@ -3163,19 +3223,79 @@ namespace Client.MirScenes
         }
         private void LogOutSuccess(S.LogOutSuccess p)
         {
+            CMain.ResetKeys();
             for (int i = 0; i <= 3; i++)//Fix for orbs sound
                 SoundManager.StopSound(20000 + 126 * 10 + 5 + i);
 
+#if PORTABLE
+            if (Program.QuickPlay && User != null && MapControl != null)
+            {
+                var skill = User.GetMagic(Professions.FirstSkill(User.Class));
+                Program.UpdateProfile(new LocalProfile(User.Class, User.Name, User.Level, Gold,
+                    Path.GetFileNameWithoutExtension(MapControl.FileName), User.CurrentLocation.X,
+                    User.CurrentLocation.Y, skill?.Key ?? 0));
+            }
+#endif
             User = null;
             if (Settings.Resolution != 1024)
-            {
                 CMain.SetResolution(1024, 768);
+
+#if PORTABLE
+            if (Program.QuickPlay)
+            {
+                // Only reconnect after the server accepted logout. Each local
+                // character gets a fresh version handshake and account login.
+                Network.Disconnect();
+                SessionCleanup.Leave(disconnected: true);
+                ActiveScene = new LoginScene();
+                return;
             }
-
+            SessionCleanup.Leave(disconnected: false);
             ActiveScene = new SelectScene(p.Characters);
-
+#else
+            ActiveScene = new SelectScene(p.Characters);
             Dispose();
+#endif
         }
+#if PORTABLE
+        internal static void ClearSession(bool disconnected)
+        {
+            MapControl.ObjectsList.Clear();
+            MapObject.ResetTargets();
+            Array.Clear(Refine);
+            Array.Clear(GuildStorage);
+            Array.Clear(HeroStorage);
+            GameShopInfoList.Clear();
+            User = Hero = null;
+            HeroObject = null;
+            Observing = AllowObserve = false;
+            LogTime = ChangePModeTime = ChangeAModeTime = HeroSpellTime = IntelligentCreaturePickupTime = 0;
+            SpellTime = TargetDeadTime = DropViewTime = 0;
+            Gold = Credit = 0;
+            SelectedItem = HoverItem = null;
+            SelectedCell = null;
+            PickedUpGold = false;
+            TeleportToNPCCost = MaximumHeroCount = 0;
+
+            // MirConnection retains its Sent* lists and StorageSent while the
+            // player returns to selection. The next character needs these data.
+            if (!disconnected) return;
+            Array.Clear(Storage);
+            MapInfoList.Clear();
+            QuestInfoList.Clear();
+            ChatItemList.Clear();
+            RequestedItemInfo.Clear();
+            RequestedMonsterInfo.Clear();
+            RequestedNPCInfo.Clear();
+            ItemInfoList.Clear();
+            MonsterInfoList.Clear();
+            NPCInfoList.Clear();
+            HeroInfoList.Clear();
+            UserIdList.Clear();
+            RecipeInfoList.Clear();
+            RankingList.Clear();
+        }
+#endif
         private void LogOutFailed(S.LogOutFailed p)
         {
             Enabled = true;
@@ -3187,8 +3307,14 @@ namespace Client.MirScenes
             if (Settings.Resolution != 1024)
                 CMain.SetResolution(1024, 768);
 
+#if PORTABLE
+            Network.Disconnect();
+            SessionCleanup.Leave(disconnected: true);
+            ActiveScene = new LoginScene();
+#else
             ActiveScene = new LoginScene();
             Dispose();
+#endif
             MirMessageBox.Show(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ObservedPlayerLoggedOff));
         }
 
@@ -3284,7 +3410,12 @@ namespace Client.MirScenes
             AddItem(p.Item);
             User.RefreshStats();
 
-            OutputMessage(GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.YouGainedItem), p.Item.FriendlyName));
+#if PORTABLE
+            string name = JevText.ItemName(p.Item);
+#else
+            string name = p.Item.FriendlyName;
+#endif
+            OutputMessage(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.YouGainedItem, name));
         }
         private void GainedQuestItem(S.GainedQuestItem p)
         {
@@ -3628,163 +3759,98 @@ namespace Client.MirScenes
 
         private void DeleteItem(S.DeleteItem p)
         {
-            UserObject actor = null;
-            for (int i = 0; i < User.Inventory.Length; i++)
+            if (p.Count == 0) return;
+
+            if (RemoveFrom(User.Inventory) || RemoveFrom(User.Equipment))
+                User.RefreshStats();
+            else if (Hero != null && (RemoveFrom(Hero.Inventory) || RemoveFrom(Hero.Equipment)))
+                Hero.RefreshStats();
+            else
+                RemoveFrom(Storage, false);
+
+            bool RemoveFrom(UserItem[] items, bool checkSlots = true)
             {
-                if (actor != null) break;
-                UserItem item = User.Inventory[i];
-
-                if (item != null && item.Slots.Length > 0)
+                if (items == null) return false;
+                for (int i = 0; i < items.Length; i++)
                 {
-                    for (int j = 0; j < item.Slots.Length; j++)
-                    {
-                        UserItem slotItem = item.Slots[j];
+                    var item = items[i];
+                    if (item == null) continue;
+                    if (checkSlots && RemoveFrom(item.Slots, false)) return true;
+                    if (item.UniqueID != p.UniqueID) continue;
 
-                        if (slotItem == null || slotItem.UniqueID != p.UniqueID) continue;
-
-                        if (slotItem.Count == p.Count)
-                            item.Slots[j] = null;
-                        else
-                            slotItem.Count -= p.Count;
-                        actor = User;
-                        break;
-                    }
-                }
-
-                if (item == null || item.UniqueID != p.UniqueID) continue;
-
-                if (item.Count == p.Count)
-                    User.Inventory[i] = null;
-                else
-                    item.Count -= p.Count;
-                actor = User;
-            }
-
-            if (actor == null)
-            {
-                for (int i = 0; i < User.Equipment.Length; i++)
-                {
-                    if (actor != null) break;
-                    UserItem item = User.Equipment[i];
-
-                    if (item != null && item.Slots.Length > 0)
-                    {
-                        for (int j = 0; j < item.Slots.Length; j++)
-                        {
-                            UserItem slotItem = item.Slots[j];
-
-                            if (slotItem == null || slotItem.UniqueID != p.UniqueID) continue;
-
-                            if (slotItem.Count == p.Count)
-                                item.Slots[j] = null;
-                            else
-                                slotItem.Count -= p.Count;
-                            actor = User;
-                            break;
-                        }
-                    }
-
-                    if (item == null || item.UniqueID != p.UniqueID) continue;
-
-                    if (item.Count == p.Count)
-                        User.Equipment[i] = null;
+                    if (p.Count >= item.Count)
+                        items[i] = null;
                     else
                         item.Count -= p.Count;
-                    actor = User;
+                    return true;
                 }
+                return false;
             }
-
-            if (Hero != null && actor == null)
-            {
-                for (int i = 0; i < Hero.Inventory.Length; i++)
-                {
-                    if (actor != null) break;
-                    UserItem item = Hero.Inventory[i];
-
-                    if (item != null && item.Slots.Length > 0)
-                    {
-                        for (int j = 0; j < item.Slots.Length; j++)
-                        {
-                            UserItem slotItem = item.Slots[j];
-
-                            if (slotItem == null || slotItem.UniqueID != p.UniqueID) continue;
-
-                            if (slotItem.Count == p.Count)
-                                item.Slots[j] = null;
-                            else
-                                slotItem.Count -= p.Count;
-                            actor = Hero;
-                            break;
-                        }
-                    }
-
-                    if (item == null || item.UniqueID != p.UniqueID) continue;
-
-                    if (item.Count == p.Count)
-                        User.Inventory[i] = null;
-                    else
-                        item.Count -= p.Count;
-                    actor = Hero;
-                }
-
-                if (actor == null)
-                {
-                    for (int i = 0; i < Hero.Equipment.Length; i++)
-                    {
-                        if (actor != null) break;
-                        UserItem item = Hero.Equipment[i];
-
-                        if (item != null && item.Slots.Length > 0)
-                        {
-                            for (int j = 0; j < item.Slots.Length; j++)
-                            {
-                                UserItem slotItem = item.Slots[j];
-
-                                if (slotItem == null || slotItem.UniqueID != p.UniqueID) continue;
-
-                                if (slotItem.Count == p.Count)
-                                    item.Slots[j] = null;
-                                else
-                                    slotItem.Count -= p.Count;
-                                actor = Hero;
-                                break;
-                            }
-                        }
-
-                        if (item == null || item.UniqueID != p.UniqueID) continue;
-
-                        if (item.Count == p.Count)
-                            User.Equipment[i] = null;
-                        else
-                            item.Count -= p.Count;
-                        actor = Hero;
-                    }
-                }
-            }
-
-            if (actor == null)
-            {
-                for (int i = 0; i < Storage.Length; i++)
-                {
-                    var item = Storage[i];
-                    if (item == null || item.UniqueID != p.UniqueID) continue;
-
-                    if (item.Count == p.Count)
-                        Storage[i] = null;
-                    else
-                        item.Count -= p.Count;
-                    break;
-                }
-            }
-            actor?.RefreshStats();
         }
+
+        private void ClearReviveControls()
+        {
+            ShowReviveMessage = false;
+            reviveRequestedUntil = 0;
+            ReviveButton.Visible = false;
+            RevivePrompt?.Dispose();
+            RevivePrompt = null;
+            rescuePrompt?.Dispose();
+            rescuePrompt = null;
+        }
+
+        private void AskTownRevive()
+        {
+            if (!User.Dead || Observing || RevivePending || RevivePrompt != null || rescuePrompt != null) return;
+            ShowReviveMessage = false;
+            ReviveButton.Visible = false;
+            var box = RevivePrompt = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.DiedTip),
+                MirMessageBoxButtons.YesNo, false);
+            // MirMessageBox disposes itself first. Only the active prompt may issue a request.
+            box.NoButton.Click += (_, _) => { if (RevivePrompt == box) RevivePrompt = null; };
+            box.YesButton.Click += (_, _) =>
+            {
+                if (RevivePrompt != box) return;
+                RevivePrompt = null;
+                RequestRevival(false);
+            };
+            box.Show();
+        }
+
+        private void RequestRevival(bool rescue)
+        {
+            if (!User.Dead || Observing || RevivePending) return;
+            // No rejection packet is sent for an invalid bind point or expired rescue.
+            // Re-enable the manual prompt after a timeout, without resending automatically.
+            reviveRequestedUntil = CMain.Time + 5000;
+            if (rescue) Network.Enqueue(new C.AcceptReincarnation());
+            else Network.Enqueue(new C.TownRevive());
+        }
+
+        private void StopDeathActions()
+        {
+            MapControl.AutoPath = false;
+            MapControl.AutoHit = MapControl.AutoRun = false;
+            MapControl.MapButtons = MouseButtons.None;
+            MapControl.NextAction = 0;
+            MapObject.TargetObjectID = MapObject.MagicObjectID = 0;
+            User.QueuedAction = null;
+            User.ActionFeed.Clear();
+            User.ClearMagic();
+            CanRun = false;
+        }
+
         private void Death(S.Death p)
         {
+            ClearReviveControls();
+            StopDeathActions();
             User.Dead = true;
-
+#if PORTABLE
+            User.RevivalStarted = -1;
+#endif
             User.ActionFeed.Add(new QueuedAction { Action = MirAction.Die, Direction = p.Direction, Location = p.Location });
+            User.SetAction();
             ShowReviveMessage = true;
-
             LogTime = 0;
         }
         private void ObjectDied(S.ObjectDied p)
@@ -3976,7 +4042,7 @@ namespace Client.MirScenes
             else
             {
                 MapControl.Index = p.MapIndex;
-                MapControl.FileName = Path.Combine(Settings.MapPath, p.FileName + ".map");
+                MapControl.FileName = Settings.ResolveMap(p.FileName);
                 MapControl.Title = p.Title;
                 MapControl.MiniMap = p.MiniMap;
                 MapControl.BigMap = p.BigMap;
@@ -3987,8 +4053,12 @@ namespace Client.MirScenes
                 MapControl.LoadMap();
             }
 
+            if (!CheckPlayerPosition(p.Location)) return;
             MapControl.NextAction = 0;
             Scene.MapControl.AutoPath = false;
+#if PORTABLE
+            if (!isCurrentMap && BigMapDialog.Visible) BigMapDialog.Hide();
+#endif
             User.CurrentLocation = p.Location;
             User.MapLocation = p.Location;
             MapControl.AddObject(User);
@@ -5028,22 +5098,32 @@ namespace Client.MirScenes
                 BigMapViewPort.PlayerLocations.Add(p.MemberName, p.MemberLocation);
             }
         }
+        private static void RevivalEffect(MapObject actor)
+        {
+#if PORTABLE
+            if (Libraries.Magic2.GetSize(1220).IsEmpty)
+                actor.RevivalStarted = CMain.Time;
+            else
+#endif
+                actor.Effects.Add(new Effect(Libraries.Magic2, 1220, 20, 2000, actor));
+            SoundManager.PlaySound(SoundList.Revive);
+        }
+
         private void Revived()
         {
-            User.SetAction();
+            ClearReviveControls();
+            StopDeathActions();
             User.Dead = false;
-            User.Effects.Add(new Effect(Libraries.Magic2, 1220, 20, 2000, User));
-            SoundManager.PlaySound(SoundList.Revive);
+            User.DeadTime = 0;
+            User.SetAction();
+            MapControl.SortObject(User);
+            RevivalEffect(User);
         }
         private void ObjectRevived(S.ObjectRevived p)
         {
             if (MapControl.Objects.TryGetValue(p.ObjectID, out var ob))
             {
-                if (p.Effect)
-                {
-                    ob.Effects.Add(new Effect(Libraries.Magic2, 1220, 20, 2000, ob));
-                    SoundManager.PlaySound(SoundList.Revive);
-                }
+                if (p.Effect) RevivalEffect(ob);
                 ob.Dead = false;
                 ob.ActionFeed.Clear();
                 ob.ActionFeed.Add(new QueuedAction { Action = MirAction.Revive, Direction = ob.Direction, Location = ob.CurrentLocation });
@@ -5517,6 +5597,7 @@ namespace Client.MirScenes
 
         private void UserAttackMove(S.UserAttackMove p)//Warrior Skill - SlashingBurst
         {
+            if (!CheckPlayerPosition(p.Location)) return;
             MapControl.NextAction = 0;
             if (User.CurrentLocation == p.Location && User.Direction == p.Direction) return;
 
@@ -6056,6 +6137,8 @@ namespace Client.MirScenes
         {
             if (p.Heroes != null)
             {
+                // Null entries in a full roster represent empty slots.
+                Array.Clear(HeroStorage);
                 for (int i = 0; i < p.Heroes.Length; i++)
                     AddHeroInformation(p.Heroes[i], i);
             }
@@ -6587,14 +6670,18 @@ namespace Client.MirScenes
 
         private void RequestReincarnation()
         {
-            if (CMain.Time > User.DeadTime && User.CurrentAction == MirAction.Dead)
+            if (!User.Dead || Observing || RevivePending || rescuePrompt != null ||
+                CMain.Time <= User.DeadTime || User.CurrentAction != MirAction.Dead) return;
+            ClearReviveControls();
+            var box = rescuePrompt = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.WouldYouLikeToBeRevived), MirMessageBoxButtons.YesNo);
+            box.NoButton.Click += (_, _) => { if (rescuePrompt == box) rescuePrompt = null; };
+            box.YesButton.Click += (_, _) =>
             {
-                MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.WouldYouLikeToBeRevived), MirMessageBoxButtons.YesNo);
-
-                messageBox.YesButton.Click += (o, e) => Network.Enqueue(new C.AcceptReincarnation());
-
-                messageBox.Show();
-            }
+                if (rescuePrompt != box) return;
+                rescuePrompt = null;
+                RequestRevival(true);
+            };
+            box.Show();
         }
 
         private void NewIntelligentCreature(S.NewIntelligentCreature p)
@@ -9829,6 +9916,12 @@ namespace Client.MirScenes
             HoverItem = item;
             ItemInfo realItem = Functions.GetRealItem(item.Info, level, job, ItemInfoList);
 
+#if PORTABLE
+            if (!inspect && !hideDura && !hideAdded &&
+                InventoryHint.FindCell(this, item) is { } source)
+                ItemLabel = new InventoryHint(source, item) { Parent = this };
+            else
+#endif
             ItemLabel = new MirControl
             {
                 BackColour = Color.FromArgb(255, 0, 0, 0),
@@ -9843,10 +9936,14 @@ namespace Client.MirScenes
             //Name Info Label
             MirControl[] outlines = new MirControl[11];
             outlines[0] = NameInfoLabel(item, inspect, hideDura);
-            //Attribute Info1 Label - Attack Info
-            outlines[1] = AttackInfoLabel(item, inspect, hideAdded);
-            //Attribute Info2 Label - Defence Info
-            outlines[2] = DefenceInfoLabel(item, inspect, hideAdded);
+#if PORTABLE
+            // Ordinary and instant potions restore HP/MP rather than raising their caps.
+            if (ItemLabel is not InventoryHint { IsRecovery: true })
+#endif
+            {
+                outlines[1] = AttackInfoLabel(item, inspect, hideAdded);
+                outlines[2] = DefenceInfoLabel(item, inspect, hideAdded);
+            }
             //Attribute Info3 Label - Weight Info
             outlines[3] = WeightInfoLabel(item, inspect);
             //Awake Info Label
@@ -9872,7 +9969,9 @@ namespace Client.MirScenes
                 }
             }
 
-            //ItemLabel.Visible = true;
+#if PORTABLE
+            if (ItemLabel is InventoryHint hint) hint.Arrange(outlines);
+#endif
         }
         public void CreateMailLabel(ClientMail mail)
         {
@@ -10200,6 +10299,17 @@ namespace Client.MirScenes
         {
             if (disposing)
             {
+#if PORTABLE
+                // A session can end before the first MapInformation packet allocates
+                // a MapControl. Its actors still registered in both static collections.
+                if (Scene == this)
+                {
+                    CMain.ResetKeys();
+                    MapControl.Objects.Clear();
+                    MapControl.ObjectsList.Clear();
+                    MapObject.ResetTargets();
+                }
+#endif
                 Scene = null;
                 User = null;
 
@@ -10258,7 +10368,7 @@ namespace Client.MirScenes
                 DefaultNPCID = 0;
 
                 for (int i = 0; i < OutputLines.Length; i++)
-                    if (OutputLines[i] != null && OutputLines[i].IsDisposed)
+                    if (OutputLines[i] != null && !OutputLines[i].IsDisposed)
                         OutputLines[i].Dispose();
 
                 OutputMessages.Clear();
@@ -10301,6 +10411,8 @@ namespace Client.MirScenes
         private MonsterObject _hoveredPet;
         private Point _petHoverMouseLocation, _petHoverOffset;
 
+        private ItemObject pickupTarget;
+        internal Point? PickupDestination => pickupTarget?.CurrentLocation;
         private bool _autoPath;
         public bool AutoPath
         {
@@ -10314,12 +10426,30 @@ namespace Client.MirScenes
                 _autoPath = value;
 
                 if (!_autoPath)
+                {
                     CurrentPath = null;
+                    pickupTarget = null;
+                }
             }
         }
 
         public PathFinder PathFinder;
         public List<Node> CurrentPath = null;
+
+        // A normal click requests one pickup on arrival, through the existing server command.
+        // The server decides ownership, capacity and stack order for this cell.
+        private void WalkToDrop(ItemObject item)
+        {
+            if (User.Dead || GameScene.Observing || User.Fishing || item.CurrentLocation != MapLocation ||
+                GetObject(item.ObjectID) != item) return;
+            var route = PathFinder.FindPath(User.CurrentLocation, item.CurrentLocation, 24);
+            if (route == null) return;
+            CurrentPath = route;
+            AutoPath = true;
+            pickupTarget = item;
+        }
+
+        private static bool PlainClick => !CMain.Alt && !CMain.Shift && !CMain.Ctrl;
 
         public static Point MapLocation
         {
@@ -10397,14 +10527,7 @@ namespace Client.MirScenes
         public MapControl()
         {
             MapButtons = MouseButtons.None;
-
-            OffSetX = Settings.ScreenWidth / 2 / CellWidth;
-            OffSetY = Settings.ScreenHeight / 2 / CellHeight - 1;
-
-            ViewRangeX = OffSetX + 6;
-            ViewRangeY = OffSetY + 6;
-
-            Size = new Size(Settings.ScreenWidth, Settings.ScreenHeight);
+            SetViewport();
             DrawControlTexture = true;
             BackColour = Color.Black;
 
@@ -10413,8 +10536,39 @@ namespace Client.MirScenes
             Click += OnMouseClick;
         }
 
+        private void SetViewport()
+        {
+            OffSetX = Settings.ScreenWidth / 2 / CellWidth;
+            OffSetY = Settings.ScreenHeight / 2 / CellHeight - 1;
+
+            ViewRangeX = OffSetX + 6;
+            ViewRangeY = OffSetY + 6;
+
+            Size = new Size(Settings.ScreenWidth, Settings.ScreenHeight);
+        }
+
+#if PORTABLE
+        private void RefreshViewport()
+        {
+            if (Size.Width == Settings.ScreenWidth && Size.Height == Settings.ScreenHeight) return;
+            SetViewport();
+            FloorValid = LightsValid = false;
+        }
+
+        internal void EnsureFloor()
+        {
+            // Changing the device can invalidate the shared surface without
+            // changing this map or moving the player.
+            RefreshViewport();
+            if (!FloorValid || DXManager.FloorTexture is not { Disposed: false })
+                DrawFloor();
+        }
+#endif
+
         public void ResetMap()
         {
+            AutoPath = false;
+            pressedDrop = null;
             _hoveredPet = null;
             GameScene.Scene.NPCDialog.Hide();
 
@@ -10475,6 +10629,9 @@ namespace Client.MirScenes
 
         public void Process()
         {
+#if PORTABLE
+            RefreshViewport();
+#endif
             Processdoors();
             User.Process();
             for (int i = ObjectsList.Count - 1; i >= 0; i--)
@@ -10524,7 +10681,8 @@ namespace Client.MirScenes
                     for (int i = cell.CellObjects.Count - 1; i >= 0; i--)
                     {
                         MapObject ob = cell.CellObjects[i];
-                        if (ob == MapObject.User || !ob.MouseOver(CMain.MPoint)) continue;
+                        if (ob == MapObject.User) continue;
+                        if (!ob.MouseOver(CMain.MPoint)) continue;
                         if (ob.Dead && !Settings.TargetDead && GameScene.TargetDeadTime <= CMain.Time) continue;
 
                         if (MapObject.MouseObject != ob)
@@ -10581,9 +10739,12 @@ namespace Client.MirScenes
         {
             if (User == null) return;
 
+#if PORTABLE
+            EnsureFloor();
+#else
             if (!FloorValid)
                 DrawFloor();
-
+#endif
 
             if (Size != TextureSize)
                 DisposeTexture();
@@ -10634,6 +10795,9 @@ namespace Client.MirScenes
             }
 
             if (MapObject.MouseObject != null && !(MapObject.MouseObject is ItemObject))
+#if PORTABLE
+                if (!Settings.NameView || !MapObject.MouseObject.BodyFallbackActive)
+#endif
                 MapObject.MouseObject.DrawName();
 
             int offSet = 0;
@@ -10699,6 +10863,9 @@ namespace Client.MirScenes
             DXManager.Device.Clear(ClearFlags.Target, Color.Empty, 0, 0);
 
 
+#if PORTABLE
+            if (Program.TestArtwork) FieldArt.Instance.Ground(this);
+#endif
             int startX = User.Movement.X - ViewRangeX;
             int endX = User.Movement.X + ViewRangeX;
             int startY = User.Movement.Y - ViewRangeY;
@@ -10736,7 +10903,7 @@ namespace Client.MirScenes
                         if (cell.BackImage != 0 && cell.BackIndex != -1)
                         {
                             int index = (cell.BackImage & 0x1FFFFFFF) - 1;
-                            var lib = Libraries.MapLibs[cell.BackIndex];
+                            var lib = Libraries.MapLibrary(cell.BackIndex);
                             lib.Draw(index, drawX, drawY);
                         }
                     }
@@ -10745,7 +10912,7 @@ namespace Client.MirScenes
                     int midIndex = cell.MiddleImage - 1;
                     if (midIndex >= 0 && cell.MiddleIndex != -1)
                     {
-                        var lib = Libraries.MapLibs[cell.MiddleIndex];
+                        var lib = Libraries.MapLibrary(cell.MiddleIndex);
                         Size s = lib.GetSize(midIndex);
                         if ((s.Width == CellWidth && s.Height == CellHeight) ||
                             (s.Width == CellWidth * 2 && s.Height == CellHeight * 2))
@@ -10761,7 +10928,7 @@ namespace Client.MirScenes
                         int fileIndex = cell.FrontIndex;
                         if (fileIndex != -1 && fileIndex != 200)
                         {
-                            var lib = Libraries.MapLibs[fileIndex];
+                            var lib = Libraries.MapLibrary(fileIndex);
                             Size s = lib.GetSize(frontIndex);
 
                             // door
@@ -10861,7 +11028,7 @@ namespace Client.MirScenes
                         index--;
                         int animationoffset = M2CellInfo[x, y].TileAnimationOffset ^ 0x2000;
                         index += animationoffset * (AnimationCount % animation);
-                        Libraries.MapLibs[190].DrawUp(index, drawX, drawY);
+                        Libraries.MapLibrary(190).DrawUp(index, drawX, drawY);
                     }
 
                     #endregion
@@ -10888,18 +11055,18 @@ namespace Client.MirScenes
 
                                     if (blend && (animation == 10 || animation == 8)) //diamond mines, abyss blends
                                     {
-                                        Libraries.MapLibs[M2CellInfo[x, y].MiddleIndex].DrawUpBlend(index, new Point(drawX, drawY));
+                                        Libraries.MapLibrary(M2CellInfo[x, y].MiddleIndex).DrawUpBlend(index, new Point(drawX, drawY));
                                     }
                                     else
                                     {
-                                        Libraries.MapLibs[M2CellInfo[x, y].MiddleIndex].DrawUp(index, drawX, drawY);
+                                        Libraries.MapLibrary(M2CellInfo[x, y].MiddleIndex).DrawUp(index, drawX, drawY);
                                     }
                                 }
                             }
-                            s = Libraries.MapLibs[M2CellInfo[x, y].MiddleIndex].GetSize(index);
+                            s = Libraries.MapLibrary(M2CellInfo[x, y].MiddleIndex).GetSize(index);
                             if ((s.Width != CellWidth || s.Height != CellHeight) && (s.Width != (CellWidth * 2) || s.Height != (CellHeight * 2)) && !blend)
                             {
-                                Libraries.MapLibs[M2CellInfo[x, y].MiddleIndex].DrawUp(index, drawX, drawY);
+                                Libraries.MapLibrary(M2CellInfo[x, y].MiddleIndex).DrawUp(index, drawX, drawY);
                             }
                         }
                     }
@@ -10947,23 +11114,23 @@ namespace Client.MirScenes
                         }
                     }
 
-                    s = Libraries.MapLibs[fileIndex].GetSize(index);
+                    s = Libraries.MapLibrary(fileIndex).GetSize(index);
                     if (s.Width == CellWidth && s.Height == CellHeight && animation == 0) continue;
                     if ((s.Width == CellWidth * 2) && (s.Height == CellHeight * 2) && (animation == 0)) continue;
 
                     if (blend)
                     {
                         if (fileIndex == 14 || fileIndex == 27 || (fileIndex > 99 & fileIndex < 199))
-                            Libraries.MapLibs[fileIndex].DrawBlend(index, new Point(drawX, drawY - (3 * CellHeight)), Color.White, true);
+                            Libraries.MapLibrary(fileIndex).DrawBlend(index, new Point(drawX, drawY - (3 * CellHeight)), Color.White, true);
                         else
-                            Libraries.MapLibs[fileIndex].DrawBlend(index, new Point(drawX, drawY - s.Height), Color.White, (index >= 2723 && index <= 2732));
+                            Libraries.MapLibrary(fileIndex).DrawBlend(index, new Point(drawX, drawY - s.Height), Color.White, (index >= 2723 && index <= 2732));
                     }
                     else
                     {
-                        if (fileIndex == 28 && Libraries.MapLibs[fileIndex].GetOffSet(index) != Point.Empty)
-                            Libraries.MapLibs[fileIndex].Draw(index, new Point(drawX, drawY - CellHeight), Color.White, true);
+                        if (fileIndex == 28 && Libraries.MapLibrary(fileIndex).GetOffSet(index) != Point.Empty)
+                            Libraries.MapLibrary(fileIndex).Draw(index, new Point(drawX, drawY - CellHeight), Color.White, true);
                         else
-                            Libraries.MapLibs[fileIndex].Draw(index, drawX, drawY - s.Height);
+                            Libraries.MapLibrary(fileIndex).Draw(index, drawX, drawY - s.Height);
                     }
                     #endregion
                 }
@@ -10977,29 +11144,32 @@ namespace Client.MirScenes
             }
 
             DXManager.Sprite.Flush();
-            float oldOpacity = DXManager.Opacity;
-            DXManager.SetOpacity(0.4F);
-
-            //MapObject.User.DrawMount();
-
-            MapObject.User.DrawBody();
-
-            if ((MapObject.User.Direction == MirDirection.Up) ||
-                (MapObject.User.Direction == MirDirection.UpLeft) ||
-                (MapObject.User.Direction == MirDirection.UpRight) ||
-                (MapObject.User.Direction == MirDirection.Right) ||
-                (MapObject.User.Direction == MirDirection.Left))
+#if PORTABLE
+            if (!MapObject.User.BodyFallbackActive)
+#endif
             {
-                MapObject.User.DrawHead();
-                MapObject.User.DrawWings();
-            }
-            else
-            {
-                MapObject.User.DrawWings();
-                MapObject.User.DrawHead();
-            }
+                float oldOpacity = DXManager.Opacity;
+                DXManager.SetOpacity(0.4F);
 
-            DXManager.SetOpacity(oldOpacity);
+                MapObject.User.DrawBody();
+
+                if ((MapObject.User.Direction == MirDirection.Up) ||
+                    (MapObject.User.Direction == MirDirection.UpLeft) ||
+                    (MapObject.User.Direction == MirDirection.UpRight) ||
+                    (MapObject.User.Direction == MirDirection.Right) ||
+                    (MapObject.User.Direction == MirDirection.Left))
+                {
+                    MapObject.User.DrawHead();
+                    MapObject.User.DrawWings();
+                }
+                else
+                {
+                    MapObject.User.DrawWings();
+                    MapObject.User.DrawHead();
+                }
+
+                DXManager.SetOpacity(oldOpacity);
+            }
 
             if (Settings.HighlightTarget)
             {
@@ -11022,9 +11192,32 @@ namespace Client.MirScenes
             foreach (var ob in Objects.Values)
             {
                 ob.DrawEffects(Settings.Effect);
+#if PORTABLE
+                if (ob.RevivalStarted >= 0)
+                {
+                    long elapsed = CMain.Time - ob.RevivalStarted;
+                    if (elapsed >= 2000 || ob.Dead) ob.RevivalStarted = -1;
+                    else if (Settings.Effect && (!ob.Hidden || ob == User) && elapsed >= 0)
+                        RevivalArt.Draw(DXManager.Device.Canvas, ob.DrawLocation.X + CellWidth / 2f,
+                            ob.DrawLocation.Y + 21, elapsed);
+                }
+#endif
 
                 if (Settings.NameView && !(ob is ItemObject) && !ob.Dead)
+                {
+#if PORTABLE
+                    if (ob is NPCObject && ob.BodyFallbackActive)
+                        FieldArt.Instance.NpcLabel(ob);
+                    else if (ob.BodyFallbackActive && ob.NameLabel != null)
+                    {
+                        var label = ob.NameLabel;
+                        label.Location = ob.DrawLocation.Add(24 - label.Size.Width / 2, -38 - label.Size.Height);
+                        label.Draw();
+                    }
+                    else
+#endif
                     ob.DrawName();
+                }
 
                 ob.DrawChat();
                 //ob.DrawHealth();
@@ -11052,7 +11245,11 @@ namespace Client.MirScenes
             return light;
         }
 
+#if PORTABLE
+        internal void DrawLights(LightSetting setting)
+#else
         private void DrawLights(LightSetting setting)
+#endif
         {
             if (DXManager.Lights == null || DXManager.Lights.Count == 0) return;
 
@@ -11179,6 +11376,10 @@ namespace Client.MirScenes
 
                     light = effect.Light;
 
+#if PORTABLE
+                    if (light < 0) continue;
+                    light = Math.Min(light, DXManager.Lights.Count - 1);
+#endif
                     p = effect.DrawLocation;
 
                     var lightColour = effect.LightColour;
@@ -11208,6 +11409,10 @@ namespace Client.MirScenes
                     if (!effect.Blend || CMain.Time < effect.Start) continue;
 
                     light = effect.Light;
+#if PORTABLE
+                    if (light < 0) continue;
+                    light = Math.Min(light, DXManager.Lights.Count - 1);
+#endif
                     if (light == 0) continue;
 
                     p = effect.DrawLocation;
@@ -11278,7 +11483,7 @@ namespace Client.MirScenes
 
 
                     if (M2CellInfo[x, y].FrontAnimationFrame > 0)
-                        p.Offset(Libraries.MapLibs[fileIndex].GetOffSet(imageIndex));
+                        p.Offset(Libraries.MapLibrary(fileIndex).GetOffSet(imageIndex));
 
                     if (light >= DXManager.Lights.Count)
                         light = DXManager.Lights.Count - 1;
@@ -11316,6 +11521,11 @@ namespace Client.MirScenes
                         AutoRun = false;
                         GameScene.Scene.MapControl.AutoPath = false;
                         if (MapObject.MouseObject == null) return;
+                        if (PlainClick && MapObject.MouseObject is ItemObject item && item == GameScene.Scene.MapControl.pressedDrop)
+                        {
+                            GameScene.Scene.MapControl.WalkToDrop(item);
+                            return;
+                        }
                         NPCObject npc = MapObject.MouseObject as NPCObject;
                         if (npc != null)
                         {
@@ -11387,8 +11597,12 @@ namespace Client.MirScenes
             }
         }
 
+        private ItemObject pressedDrop;
         private static void OnMouseDown(object sender, MouseEventArgs e)
         {
+            var map = GameScene.Scene.MapControl;
+            map.pressedDrop = null;
+            if (map.pickupTarget != null) map.AutoPath = false;
             MapButtons |= e.Button;
             if (e.Button != MouseButtons.Right || !Settings.NewMove)
                 GameScene.CanRun = false;
@@ -11396,6 +11610,17 @@ namespace Client.MirScenes
             if (AwakeningAction == true) return;
 
             if (e.Button != MouseButtons.Left) return;
+
+            if (PlainClick && GameScene.SelectedCell == null && !GameScene.PickedUpGold &&
+                MapObject.MouseObject is ItemObject item && item.CurrentLocation == MapLocation)
+            {
+                map.pressedDrop = item;
+                map.AutoPath = false;
+                MapObject.TargetObjectID = 0;
+                AutoRun = false;
+                AutoHit = false;
+                return;
+            }
 
             if (GameScene.SelectedCell != null)
             {
@@ -11587,6 +11812,7 @@ namespace Client.MirScenes
                 switch (MapButtons)
                 {
                     case MouseButtons.Left:
+                        if (pressedDrop != null) return;
                         if (MapObject.MouseObject is NPCObject || (MapObject.MouseObject is PlayerObject && MapObject.MouseObject != User)) break;
                         if (MapObject.MouseObject is MonsterObject && MapObject.MouseObject.AI == 70) break;
 
@@ -11745,51 +11971,48 @@ namespace Client.MirScenes
 
             if (AutoPath)
             {
-                if (CurrentPath == null || CurrentPath.Count == 0)
+                Point here = User.CurrentLocation;
+                if (pickupTarget != null)
+                {
+                    // Explicit map navigation supersedes an earlier pickup. Never pick up a
+                    // replacement item when the selected object disappears during movement.
+                    if (CurrentPath == null || CurrentPath.Count == 0 || CurrentPath[^1].Location != pickupTarget.CurrentLocation)
+                        pickupTarget = null;
+                    else if (User.Dead || GameScene.Observing || GetObject(pickupTarget.ObjectID) != pickupTarget)
+                    {
+                        AutoPath = false;
+                        return;
+                    }
+                    else if (here == pickupTarget.CurrentLocation)
+                    {
+                        if (User.MapLocation != here || CMain.Time <= GameScene.PickUpTime) return;
+                        AutoPath = false;
+                        GameScene.PickUpTime = CMain.Time + 200;
+                        Network.Enqueue(new C.PickUp());
+                        return;
+                    }
+                }
+                CurrentPath = PathFinder.Remaining(CurrentPath, here);
+                if (CurrentPath == null)
                 {
                     AutoPath = false;
                     return;
                 }
 
-                var path = GameScene.Scene.MapControl.PathFinder.FindPath(MapObject.User.CurrentLocation, CurrentPath.Last().Location);
-
-                if (path != null && path.Count > 0)
-                    GameScene.Scene.MapControl.CurrentPath = path;
-                else
+                var dir = Functions.DirectionFromPoint(here, CurrentPath[0].Location);
+                int stride = User.RidingMount || User.Sprint && !User.Sneaking ? 3 : 2;
+                if (!CheckDoorOpen(CurrentPath[0].Location)) return;
+                if (GameScene.CanRun && CMain.Time > GameScene.NextRunTime && User.HP >= 10 &&
+                    (!User.Sneaking || User.Sprint) && PathFinder.Straight(CurrentPath, here, dir, stride) &&
+                    CanRun(dir) && CheckDoorOpen(CurrentPath[1].Location) &&
+                    (stride == 2 || CheckDoorOpen(CurrentPath[2].Location)))
                 {
-                    AutoPath = false;
+                    User.QueuedAction = new QueuedAction { Action = MirAction.Running, Direction = dir, Location = CurrentPath[stride - 1].Location };
                     return;
                 }
-
-                Node currentNode = CurrentPath.SingleOrDefault(x => User.CurrentLocation == x.Location);
-                if (currentNode != null)
-                {
-                    while (true)
-                    {
-                        Node first = CurrentPath.First();
-                        CurrentPath.Remove(first);
-
-                        if (first == currentNode)
-                            break;
-                    }
-                }
-
-                if (CurrentPath.Count > 0)
-                {
-                    MirDirection dir = Functions.DirectionFromPoint(User.CurrentLocation, CurrentPath.First().Location);
-
-                    if (GameScene.CanRun && CanRun(dir) && CMain.Time > GameScene.NextRunTime && User.HP >= 10 && CurrentPath.Count > (User.RidingMount ? 2 : 1))
-                    {
-                        User.QueuedAction = new QueuedAction { Action = MirAction.Running, Direction = dir, Location = Functions.PointMove(User.CurrentLocation, dir, User.RidingMount ? 3 : 2) };
-                        return;
-                    }
-                    if (CanWalk(dir))
-                    {
-                        User.QueuedAction = new QueuedAction { Action = MirAction.Walking, Direction = dir, Location = Functions.PointMove(User.CurrentLocation, dir, 1) };
-
-                        return;
-                    }
-                }
+                if (CanWalk(dir))
+                    User.QueuedAction = new QueuedAction { Action = MirAction.Walking, Direction = dir, Location = CurrentPath[0].Location };
+                return;
             }
 
             if (MapObject.TargetObject == null || MapObject.TargetObject.Dead) return;
@@ -12033,7 +12256,11 @@ namespace Client.MirScenes
 
             if (actor == User)
             {
-                User.QueuedAction = new QueuedAction { Action = MirAction.Spell, Direction = dir, Location = User.CurrentLocation, Params = new List<object>() };
+                User.QueuedAction = new QueuedAction
+                {
+                    Action = MirAction.Spell, Direction = dir, Location = User.CurrentLocation,
+                    SpellTargetLock = actor.NextMagicTargetLock, Params = new List<object>()
+                };
                 User.QueuedAction.Params.Add(magic.Spell);
                 User.QueuedAction.Params.Add(targetID);
                 User.QueuedAction.Params.Add(location);
@@ -12041,7 +12268,7 @@ namespace Client.MirScenes
             }
             else
             {
-                Network.Enqueue(new C.Magic { ObjectID = actor.ObjectID, Spell = magic.Spell, Direction = dir, TargetID = targetID, Location = location, SpellTargetLock = CMain.SpellTargetLock });
+                Network.Enqueue(new C.Magic { ObjectID = actor.ObjectID, Spell = magic.Spell, Direction = dir, TargetID = targetID, Location = location, SpellTargetLock = actor.NextMagicTargetLock });
             }
         }
 
@@ -12102,10 +12329,15 @@ namespace Client.MirScenes
             return Math.Sqrt(x * x + y * y);
         }
 
+        internal bool InBounds(Point p) => (uint)p.X < Width && (uint)p.Y < Height;
+
+        internal bool TerrainOpen(Point p) => InBounds(p) &&
+            (M2CellInfo[p.X, p.Y].BackImage & 0x20000000) == 0 &&
+            (M2CellInfo[p.X, p.Y].FrontImage & 0x8000) == 0;
+
         public bool EmptyCell(Point p)
         {
-            if ((M2CellInfo[p.X, p.Y].BackImage & 0x20000000) != 0 || (M2CellInfo[p.X, p.Y].FrontImage & 0x8000) != 0)
-                return false;
+            if (!TerrainOpen(p)) return false;
 
             foreach (var ob in Objects.Values)
                 if (ob.CurrentLocation == p && ob.Blocking)
@@ -12478,21 +12710,28 @@ namespace Client.MirScenes
 
         }
 
+        // Other actors can be outside a mismatched local map while the player
+        // is still in bounds. Only index them when they have a local cell.
+        private CellInfo CellAt(Point location) =>
+            InBounds(location) ? M2CellInfo?[location.X, location.Y] : null;
+
         public void RemoveObject(MapObject ob)
         {
-            M2CellInfo[ob.MapLocation.X, ob.MapLocation.Y].RemoveObject(ob);
+            CellAt(ob.MapLocation)?.RemoveObject(ob);
         }
         public void AddObject(MapObject ob)
         {
-            M2CellInfo[ob.MapLocation.X, ob.MapLocation.Y].AddObject(ob);
+            CellAt(ob.MapLocation)?.AddObject(ob);
         }
         public MapObject FindObject(uint ObjectID, int x, int y)
         {
-            return M2CellInfo[x, y].FindObject(ObjectID);
+            var cell = CellAt(new Point(x, y));
+            return cell?.CellObjects == null ? null : cell.FindObject(ObjectID);
         }
         public void SortObject(MapObject ob)
         {
-            M2CellInfo[ob.MapLocation.X, ob.MapLocation.Y].Sort();
+            var cell = CellAt(ob.MapLocation);
+            if (cell?.CellObjects != null) cell.Sort();
         }
 
         public Door GetDoor(byte Index)

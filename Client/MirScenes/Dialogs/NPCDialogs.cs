@@ -6,7 +6,9 @@ using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirObjects;
 using Client.MirSounds;
+#if !PORTABLE
 using Font = System.Drawing.Font;
+#endif
 using C = ClientPackets;
 using S = ServerPackets;
 using System.Diagnostics;
@@ -27,6 +29,11 @@ namespace Client.MirScenes.Dialogs
 
         public MirButton CloseButton, UpButton, DownButton, PositionBar, QuestButton, HelpButton;
         public MirLabel[] TextLabel;
+#if PORTABLE
+        // A script action belongs to its clickable control, independent of the active artwork.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MirControl, string> Actions = new();
+        internal static string ActionFor(MirControl control) => Actions.TryGetValue(control, out var key) ? key : null;
+#endif
         public List<MirLabel> TextButtons;
         public List<BigButton> BigButtons;
         public BigButtonDialog BigButtonDialog;
@@ -34,8 +41,16 @@ namespace Client.MirScenes.Dialogs
         public MirLabel NameLabel;
 
         Font font = new Font(Settings.FontName, 9F);
+#if PORTABLE
+        private readonly NpcArt _art;
+#endif
 
+#if PORTABLE
+        // A request sent before reconnect cannot complete on the new session.
+        private readonly HashSet<int> PendingMapInfoRequests = new HashSet<int>();
+#else
         private static readonly HashSet<int> PendingMapInfoRequests = new HashSet<int>();
+#endif
 
         public List<string> CurrentLines = new List<string>();
         private int _index = 0;
@@ -182,6 +197,13 @@ namespace Client.MirScenes.Dialogs
             
             // Initialize tooltip panel
             InitializeTooltipPanel();
+#if PORTABLE
+            if (!Library.HasImages || !Libraries.Title.HasImages || !Libraries.Prguse2.HasImages)
+            {
+                font = new Font(Settings.FontName, 10F);
+                _art = new NpcArt(this, font, NPCDialog_MouseWheel);
+            }
+#endif
         }
 
         private void InitializeTooltipPanel()
@@ -252,6 +274,14 @@ namespace Client.MirScenes.Dialogs
 
         void PositionBar_OnMoving(object sender, MouseEventArgs e)
         {
+#if PORTABLE
+            if (_art != null)
+            {
+                _index = _art.IndexAt(PositionBar.Location.Y);
+                NewText(CurrentLines, false);
+                return;
+            }
+#endif
             int x = 417;
             int y = PositionBar.Location.Y;
 
@@ -272,6 +302,13 @@ namespace Client.MirScenes.Dialogs
 
         private void UpdatePositionBar()
         {
+#if PORTABLE
+            if (_art != null)
+            {
+                _art.ScrollTo(_index);
+                return;
+            }
+#endif
             if (CurrentLines.Count <= MaximumLines) return;
 
             int interval = 108 / (CurrentLines.Count - MaximumLines);
@@ -287,7 +324,7 @@ namespace Client.MirScenes.Dialogs
 
         private void ButtonClicked(string action)
         {
-            if (action == "@Exit")
+            if (string.Equals(action, "@Exit", StringComparison.OrdinalIgnoreCase))
             {
                 Hide();
                 return;
@@ -302,7 +339,19 @@ namespace Client.MirScenes.Dialogs
 
         public void NewText(List<string> lines, bool resetIndex = true)
         {
-            Size = TrueSize;
+#if PORTABLE
+            if (_art != null)
+            {
+                HideTooltip();
+                if (resetIndex)
+                {
+                    _art.Reset();
+                    lines = lines.ConvertAll(NpcArt.Display);
+                }
+            }
+            else
+#endif
+                Size = TrueSize;
 
             if (resetIndex)
             {
@@ -347,6 +396,10 @@ namespace Client.MirScenes.Dialogs
                         {
                             ButtonClicked(action);
                         };
+#if PORTABLE
+                        Actions.Add(button, action);
+                        _art?.LargeButton(button, txt, NPCDialog_MouseWheel);
+#endif
                         BigButtons.Insert(0, button);
                     }
 
@@ -358,8 +411,16 @@ namespace Client.MirScenes.Dialogs
 
                     if (string.IsNullOrWhiteSpace(currentLine) && oldCurrentLine != currentLine)
                         lines.RemoveAt(i);
+#if PORTABLE
+                    else if (_art != null) lines[i] = currentLine;
+#endif
                 }
 
+#if PORTABLE
+                if (_art != null)
+                    CurrentLines = lines = _art.Rows(lines);
+                else
+#endif
                 if (BigButtons.Count > 0)
                 {
                     int minimumButtons = 0;
@@ -391,7 +452,16 @@ namespace Client.MirScenes.Dialogs
                 PositionBar.Visible = false;                
             }         
 
-            QuestButton.Location = new Point(172, Size.Height - 30);
+#if PORTABLE
+            if (_art != null)
+            {
+                _art.Layout(_index);
+                foreach (var label in TextLabel) label?.Dispose();
+                TextLabel = new MirLabel[Math.Max(30, lines.Count)];
+            }
+            else
+#endif
+                QuestButton.Location = new Point(172, Size.Height - 30);
 
             for (int i = 0; i < TextButtons.Count; i++)
                 TextButtons[i].Dispose();
@@ -417,6 +487,9 @@ namespace Client.MirScenes.Dialogs
                     Location = new Point(8, 34 + (i - _index) * 18),
                     NotControl = true
                 };
+#if PORTABLE
+                _art?.Line(TextLabel[i], i - _index);
+#endif
 
                 if (i >= lines.Count)
                 {
@@ -469,7 +542,11 @@ namespace Client.MirScenes.Dialogs
                         currentLine = currentLine.Remove(matchStart, matchLength).Insert(matchStart, displayName);
 
                         string textUpToLink = currentLine.Substring(0, matchStart);
+#if PORTABLE
+                        Point offset = _art?.Offset(textUpToLink) ?? CalculateLinkOffset(textUpToLink, TextLabel[i]);
+#else
                         Point offset = CalculateLinkOffset(textUpToLink, TextLabel[i]);
+#endif
 
                         NewLink(displayName, linkType, linkIdx, TextLabel[i].Location.Add(offset));
 
@@ -485,17 +562,26 @@ namespace Client.MirScenes.Dialogs
                         string action = match.Groups[3].Captures[0].Value;
 
                         currentLine = currentLine.Remove(capture.Index - 1 - offSet, capture.Length + 2).Insert(capture.Index - 1 - offSet, txt);
-                        string text2 = currentLine.Substring(0, capture.Index - 1 - offSet) + " ";
-                        Size size2 = TextRenderer.MeasureText(CMain.Graphics, text2, TextLabel[i].Font, TextLabel[i].Size, TextFormatFlags.TextBoxControl);
+                        string prefix = currentLine.Substring(0, capture.Index - 1 - offSet);
+                        Point wordPosition;
+#if PORTABLE
+                        if (_art != null)
+                            wordPosition = TextLabel[i].Location.Add(_art.Offset(prefix));
+                        else
+#endif
+                        {
+                            Size size2 = TextRenderer.MeasureText(CMain.Graphics, prefix + " ", TextLabel[i].Font, TextLabel[i].Size, TextFormatFlags.TextBoxControl);
+                            wordPosition = TextLabel[i].Location.Add(new Point(size2.Width - 10, 0));
+                        }
 
                         if (R.Match(match.Value).Success)
-                            NewButton(txt, action, TextLabel[i].Location.Add(new Point(size2.Width - 10, 0)));
+                            NewButton(txt, action, wordPosition);
 
                         if (C.Match(match.Value).Success)
-                            NewColour(txt, action, TextLabel[i].Location.Add(new Point(size2.Width - 10, 0)));
+                            NewColour(txt, action, wordPosition);
 
                         if (L.Match(match.Value).Success)
-                            NewButton(txt, null, TextLabel[i].Location.Add(new Point(size2.Width - 10, 0)), action);
+                            NewButton(txt, null, wordPosition, action);
                     }
                 }
                 TextLabel[i].Text = currentLine;
@@ -545,7 +631,10 @@ namespace Client.MirScenes.Dialogs
             }
 
             temp.MouseWheel += NPCDialog_MouseWheel;
-
+#if PORTABLE
+            if ((key ?? link) is string action) Actions.Add(temp, action);
+            _art?.Inline(temp, key ?? link);
+#endif
             TextButtons.Add(temp);
         }
                
@@ -564,7 +653,9 @@ namespace Client.MirScenes.Dialogs
                 Font = font
             };
             temp.MouseWheel += NPCDialog_MouseWheel;
-
+#if PORTABLE
+            _art?.Inline(temp);
+#endif
             TextButtons.Add(temp);
         }
 
@@ -602,6 +693,9 @@ namespace Client.MirScenes.Dialogs
             };
 
             temp.MouseWheel += NPCDialog_MouseWheel;
+#if PORTABLE
+            _art?.Inline(temp);
+#endif
             TextButtons.Add(temp);
         }
 
@@ -1014,6 +1108,9 @@ namespace Client.MirScenes.Dialogs
             {
                 string[] nameSplit = npc.Name.Split('_');
                 NameLabel.Text = nameSplit[0];
+#if PORTABLE
+                if (_art != null) NameLabel.Text = string.Join("  ·  ", nameSplit);
+#endif
 
                 if (npc.GetAvailableQuests().Any())
                     QuestButton.Visible = true;
@@ -1023,6 +1120,9 @@ namespace Client.MirScenes.Dialogs
         public override void Hide()
         {     
             Visible = false;
+            BigButtonDialog.Hide();
+            HideTooltip();
+            if (GameScene.Scene == null) return;
             GameScene.Scene.NPCGoodsDialog.Hide();
             GameScene.Scene.NPCSubGoodsDialog.Hide();
             GameScene.Scene.NPCCraftGoodsDialog.Hide();
@@ -1032,16 +1132,20 @@ namespace Client.MirScenes.Dialogs
             GameScene.Scene.StorageDialog.Hide();
             GameScene.Scene.TrustMerchantDialog.Hide();
             GameScene.Scene.QuestListDialog.Hide();
-            GameScene.Scene.InventoryDialog.Location = new Point(0, 0);
+#if PORTABLE
+            if (_art == null)
+#endif
+                GameScene.Scene.InventoryDialog.Location = new Point(0, 0);
             GameScene.Scene.RollControl.Hide();
             GameScene.Scene.GuildTerritoryDialog.Hide();
-            BigButtonDialog.Hide();
-            HideTooltip();
         }
 
         public override void Show()
         {
-            GameScene.Scene.InventoryDialog.Location = new Point(Size.Width + 5, 0);
+#if PORTABLE
+            if (_art == null)
+#endif
+                GameScene.Scene.InventoryDialog.Location = new Point(Size.Width + 5, 0);
             Visible = true;
 
             CheckQuestButtonDisplay();
@@ -1084,7 +1188,11 @@ namespace Client.MirScenes.Dialogs
                 };
                 Cells[i].Click += (o, e) =>
                 {
-                    SelectedItem = ((MirGoodsCell)o).Item;
+                    var selected = ((MirGoodsCell)o).Item;
+                    if (selected == null) return;
+                    if (PType == PanelType.Buy && selected != SelectedItem && GameScene.Scene.NPCSubGoodsDialog.Visible)
+                        GameScene.Scene.NPCSubGoodsDialog.Hide();
+                    SelectedItem = selected;
                     Update();
 
                     if (PType == PanelType.Craft)
@@ -1102,7 +1210,8 @@ namespace Client.MirScenes.Dialogs
                 Cells[i].DoubleClick += (o, e) =>
                 {
                     if (PType == PanelType.Craft) return;
-
+                    SelectedItem = ((MirGoodsCell)o).Item;
+                    Update();
                     BuyItem();
                 };
             }
@@ -1194,6 +1303,9 @@ namespace Client.MirScenes.Dialogs
             };
             PositionBar.OnMoving += PositionBar_OnMoving;
             PositionBar.MouseUp += (o, e) => Update();
+#if PORTABLE
+            if (!Library.HasImages) ShopArt.Attach(this);
+#endif
         }
 
         private bool CheckSubGoods()
@@ -1217,162 +1329,131 @@ namespace Client.MirScenes.Dialogs
 
         private void BuyItem()
         {
-            if (SelectedItem == null) return;
+            var item = SelectedItem;
+            if (item == null || PType == PanelType.Craft || CheckSubGoods()) return;
 
-            if (CheckSubGoods())
+            // Like NPCScript.Buy, price a copy. Neither an unaffordable order nor
+            // the inventory capacity check should alter the displayed stock.
+            var quote = item.Clone();
+            int limit = item.IsShopItem ? item.Info.StackSize : Math.Min(item.Info.StackSize, item.Count);
+            long balance = UsePearls ? GameScene.User.PearlCount : GameScene.Gold;
+            int affordable = 0;
+            while (affordable < limit)
             {
+                int count = (affordable + limit + 1) / 2;
+                quote.Count = (ushort)count;
+                double cost = MirGoodsCell.Quote(quote);
+                if (cost >= 0 && cost <= uint.MaxValue && (uint)cost <= balance)
+                    affordable = count;
+                else
+                    limit = count - 1;
+            }
+
+            if (affordable == 0)
+            {
+                var message = UsePearls ? ClientTextKeys.NotEnoughPearls : ClientTextKeys.LowGold;
+                GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(message), ChatType.System);
                 return;
             }
 
-            if (SelectedItem.Info.StackSize > 1)
+            quote.Count = (ushort)affordable;
+            MapObject.User.GetMaxGain(quote);
+            if (quote.Count == 0)
             {
-                ushort tempCount = SelectedItem.Count;
-                ushort maxQuantity = SelectedItem.Info.StackSize;
-
-                SelectedItem.Count = maxQuantity;
-
-                if (UsePearls)
-                {
-                    if (SelectedItem.Price() > GameScene.User.PearlCount)
-                    {
-                        maxQuantity = Math.Min(ushort.MaxValue, (ushort)(GameScene.Gold / (SelectedItem.Price() / SelectedItem.Count)));
-                        if (maxQuantity == 0)
-                        {
-                            GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.NotEnoughPearls), ChatType.System);
-                            return;
-                        }
-                    }
-                }
-
-                else if (SelectedItem.Price() > GameScene.Gold)
-                {
-                    maxQuantity = Math.Min(ushort.MaxValue, (ushort)(GameScene.Gold / (SelectedItem.Price() / SelectedItem.Count)));
-                    if (maxQuantity == 0)
-                    {
-                        GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.LowGold), ChatType.System);
-                        return;
-                    }
-                }
-
-                MapObject.User.GetMaxGain(SelectedItem);
-
-                if (SelectedItem.Count == 0)
-                {
-                    SelectedItem.Count = tempCount;
-                    GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.YouNoBagSpace), ChatType.System);
-                    return;
-                }
-
-                if (SelectedItem.Count < maxQuantity)
-                {
-                    maxQuantity = SelectedItem.Count;
-                }
-
-                if (SelectedItem.Count > tempCount)
-                {
-                    SelectedItem.Count = tempCount;
-                }
-
-                MirAmountBox amountBox = new(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PurchaseAmount), SelectedItem.Image, maxQuantity, 0, SelectedItem.Count);
-
-                amountBox.OKButton.Click += (o, e) =>
-                {
-                    if (amountBox.Amount > 0)
-                    {
-                        Network.Enqueue(new C.BuyItem { ItemIndex = SelectedItem.UniqueID, Count = (ushort)amountBox.Amount, Type = PanelType.Buy });
-                    }
-                };
-
-                amountBox.Show();
+                GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.YouNoBagSpace), ChatType.System);
+                return;
             }
-            else
+
+            if (item.Info.StackSize == 1)
             {
-                if (SelectedItem.Info.Price > GameScene.Gold)
-                {
-                    GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.LowGold), ChatType.System);
-                    return;
-                }
-
-                for (int i = 0; i < MapObject.User.Inventory.Length; i++)
-                {
-                    if (MapObject.User.Inventory[i] == null) break;
-                    if (i == MapObject.User.Inventory.Length - 1)
-                    {
-                        GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.YouNoBagSpace), ChatType.System);
-                        return;
-                    }
-                }
-
-                Network.Enqueue(new C.BuyItem { ItemIndex = SelectedItem.UniqueID, Count = 1, Type = PanelType.Buy });
+                Network.Enqueue(new C.BuyItem { ItemIndex = item.UniqueID, Count = 1, Type = PanelType.Buy });
+                return;
             }
+
+            MirAmountBox amountBox = new(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PurchaseAmount),
+                item.Image, quote.Count, 1, Math.Min(item.Count, quote.Count));
+            amountBox.OKButton.Click += (o, e) =>
+            {
+                if (!Visible || SelectedItem != item || amountBox.Amount < 1 || amountBox.Amount > quote.Count) return;
+                Network.Enqueue(new C.BuyItem { ItemIndex = item.UniqueID, Count = (ushort)amountBox.Amount, Type = PanelType.Buy });
+            };
+            amountBox.Show();
+#if PORTABLE
+            if (!amountBox.DrawImage) ShopArt.ShowTotal(amountBox, item, UsePearls);
+#endif
         }
 
         private void NPCGoodsPanel_MouseWheel(object sender, MouseEventArgs e)
         {
             int count = e.Delta / SystemInformation.MouseWheelScrollDelta;
-
-            if (StartIndex == 0 && count >= 0) return;
-            if (StartIndex == DisplayGoods.Count - 1 && count <= 0) return;
-
+            if (count == 0) return;
             StartIndex -= count;
             Update();
         }
+
+        private Rectangle ScrollTrack
+        {
+            get
+            {
+#if PORTABLE
+                if (!Library.HasImages) return ShopArt.Track(this);
+#endif
+                return new Rectangle(219, 49, 0, 233);
+            }
+        }
+
         private void Update()
         {
-            if (StartIndex > DisplayGoods.Count - 8) StartIndex = DisplayGoods.Count - 8;
-            if (StartIndex <= 0) StartIndex = 0;
-
-            if (DisplayGoods.Count > 8)
+            int maximum = Math.Max(0, DisplayGoods.Count - Cells.Length);
+            StartIndex = Math.Clamp(StartIndex, 0, maximum);
+            PositionBar.Visible = maximum > 0;
+            if (maximum > 0)
             {
-                PositionBar.Visible = true;
-                int h = 233 - PositionBar.Size.Height;
-                h = (int)((h / (float)(DisplayGoods.Count - 8)) * StartIndex);
-                PositionBar.Location = new Point(219, 49 + h);
+                var track = ScrollTrack;
+                int travel = track.Height - PositionBar.Size.Height;
+                PositionBar.Location = new Point(track.X, track.Y + (int)Math.Round(travel * (double)StartIndex / maximum));
             }
-            else
-                PositionBar.Visible = false;
 
-
-            for (int i = 0; i < 8; i++)
+            BuyButton.Enabled = SelectedItem != null;
+            UpButton.Enabled = StartIndex > 0;
+            DownButton.Enabled = StartIndex < maximum;
+            for (int i = 0; i < Cells.Length; i++)
             {
-                if (i + StartIndex >= DisplayGoods.Count)
-                {
-                    Cells[i].Visible = false;
-                    continue;
-                }
-                Cells[i].Visible = true;
+                var cell = Cells[i];
+                cell.Item = i + StartIndex < DisplayGoods.Count ? DisplayGoods[i + StartIndex] : null;
+                cell.Visible = cell.Item != null;
+                if (cell.Item == null) continue;
 
-                var matchingGoods = Goods.Where(x => x.Info.Index == Cells[i].Item.Info.Index);
-
-                Cells[i].Item = DisplayGoods[i + StartIndex];
-                Cells[i].MultipleAvailable = matchingGoods.Count() > 1 && matchingGoods.Any(x => x.IsShopItem == false);
-                Cells[i].Border = SelectedItem != null && Cells[i].Item == SelectedItem;
-                Cells[i].UsePearls = UsePearls;
+                int index = cell.Item.Info.Index;
+                var matches = Goods.Where(x => x.Info.Index == index);
+                cell.MultipleAvailable = matches.Skip(1).Any() && matches.Any(x => !x.IsShopItem);
+                cell.Border = DrawImage && cell.Item == SelectedItem;
+                cell.UsePearls = UsePearls;
             }
+            Redraw();
         }
 
         private void PositionBar_OnMoving(object sender, MouseEventArgs e)
         {
-            const int x = 219;
-            int y = PositionBar.Location.Y;
-            if (y >= 282 - PositionBar.Size.Height) y = 282 - PositionBar.Size.Height;
-            if (y < 49) y = 49;
-
-            int h = 233 - PositionBar.Size.Height;
-            h = (int)Math.Round(((y - 49) / (h / (float)(DisplayGoods.Count - 8))));
-
-            PositionBar.Location = new Point(x, y);
-
-            if (h == StartIndex) return;
-            StartIndex = h;
+            var track = ScrollTrack;
+            int travel = track.Height - PositionBar.Size.Height;
+            if (travel <= 0 || DisplayGoods.Count <= Cells.Length) return;
+            int offset = Math.Clamp(PositionBar.Location.Y - track.Y, 0, travel);
+            PositionBar.Location = new Point(track.X, track.Y + offset);
+            int index = (int)Math.Round(offset * (double)(DisplayGoods.Count - Cells.Length) / travel);
+            if (index == StartIndex) return;
+            StartIndex = index;
             Update();
         }
 
         public void NewGoods(IEnumerable<UserItem> list)
         {
+            if (PType == PanelType.Buy && GameScene.Scene.NPCSubGoodsDialog.Visible)
+                GameScene.Scene.NPCSubGoodsDialog.Hide();
             Goods.Clear();
             DisplayGoods.Clear();
-
+            StartIndex = 0;
+            SelectedItem = null;
             AddGoods(list);
         }
 
@@ -1388,6 +1469,7 @@ namespace Client.MirScenes.Dialogs
 
             foreach (UserItem item in list)
             {
+                if (item?.Info == null) continue;
                 //Normal shops just want to show one of each item type
                 if (PType == PanelType.Buy && !UsePearls)
                 {
@@ -1411,6 +1493,8 @@ namespace Client.MirScenes.Dialogs
         {
             Visible = false;
 
+            if (PType == PanelType.Buy && GameScene.Scene.NPCSubGoodsDialog.Visible)
+                GameScene.Scene.NPCSubGoodsDialog.Hide();
             if (GameScene.Scene.CraftDialog.Visible)
             {
                 GameScene.Scene.CraftDialog.Hide();
@@ -1424,7 +1508,11 @@ namespace Client.MirScenes.Dialogs
                 Cells[i].Recipe = PType == PanelType.Craft;
             }
 
-            Location = new Point(Location.X, GameScene.Scene.NPCDialog.Size.Height);
+#if PORTABLE
+            if (!Library.HasImages) ShopArt.Place(this);
+            else
+#endif
+                Location = new Point(Location.X, GameScene.Scene.NPCDialog.Size.Height);
             Visible = true;
 
             GameScene.Scene.InventoryDialog.Show();
@@ -1496,11 +1584,15 @@ namespace Client.MirScenes.Dialogs
 
             BeforeDraw += NPCDropPanel_BeforeDraw;
             AfterDraw += NPCDropPanel_AfterDraw;
+#if PORTABLE
+            if (!Libraries.Prguse.HasImages || !Libraries.Prguse2.HasImages || !Libraries.Title.HasImages)
+                DropArt.Attach(this);
+#endif
         }
 
         private void NPCDropPanel_AfterDraw(object sender, EventArgs e)
         {
-            if (Hold)
+            if (Hold && DrawImage)
                 Libraries.Title.Draw(295, 114 + DisplayLocation.X, 36 + DisplayLocation.Y);
         }
 
@@ -1512,7 +1604,7 @@ namespace Client.MirScenes.Dialogs
             int x = me.X - DisplayLocation.X;
             int y = me.Y - DisplayLocation.Y;
 
-            if (new Rectangle(20, 55, 75, 75).Contains(x, y))
+            if (DrawImage && new Rectangle(20, 55, 75, 75).Contains(x, y))
                 ItemCell_Click();
         }
 
@@ -1528,7 +1620,7 @@ namespace Client.MirScenes.Dialogs
                         GameScene.Scene.ChatDialog.ReceiveChat(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.CannotSellItem), ChatType.System);
                         return;
                     }
-                    if (GameScene.Gold + TargetItem.Price() / 2 <= uint.MaxValue)
+                    if (TargetItem.Price() / 2 <= uint.MaxValue - GameScene.Gold)
                     {
                         Network.Enqueue(new C.SellItem { UniqueID = TargetItem.UniqueID, Count = TargetItem.Count });
                         TargetItem = null;

@@ -14,6 +14,8 @@ namespace Client.MirObjects
 
         public void Add(T item)
         {
+            if (currentItemCount == items.Length)
+                Array.Resize(ref items, Math.Max(1, currentItemCount * 2));
             item.HeapIndex = currentItemCount;
             items[currentItemCount] = item;
             SortUp(item);
@@ -42,7 +44,8 @@ namespace Client.MirObjects
 
         public bool Contains(T item)
         {
-            return Equals(items[item.HeapIndex], item);
+            // A node can still hold an index from an earlier, larger search.
+            return (uint)item.HeapIndex < currentItemCount && Equals(items[item.HeapIndex], item);
         }
 
         private void SortDown(T item)
@@ -175,28 +178,23 @@ namespace Client.MirObjects
         {
             Map = map;
 
-            CreateGrid();
-        }
-
-        private void CreateGrid()
-        {
             Grid = new Node[Map.Width, Map.Height];
-
-            for (int x = 0; x < Map.Width; x++)
-            {
-                for (int y = 0; y < Map.Height; y++)
-                {
-                    Grid[x, y] = new Node(Map, x, y);
-                }
-            }
         }
 
         public List<Node> FindPath(Point start, Point target, int MaxNodes = 0)
         {
+            if (!Map.InBounds(start) || !Map.InBounds(target) || (start != target && !Map.EmptyCell(target)))
+                return null;
             Node startNode = GetNode(start);
             Node targetNode = GetNode(target);
+            startNode.GCost = 0;
+            startNode.HCost = GetDistance(startNode, targetNode);
+            startNode.Parent = null;
 
-            Heap<Node> openSet = new Heap<Node>(MaxSize);
+            // Only expand visited cells. Take a fresh occupancy snapshot each
+            // search rather than enumerating every actor for every neighbour.
+            var occupied = MapControl.Objects.Values.Where(o => o.Blocking).Select(o => o.CurrentLocation).ToHashSet();
+            Heap<Node> openSet = new Heap<Node>(64);
             HashSet<Node> closedSet = new HashSet<Node>();
 
             openSet.Add(startNode);
@@ -213,25 +211,23 @@ namespace Client.MirObjects
                     return MaxNodes == 0 || path.Count < MaxNodes ? path : null;
                 }
 
-                foreach (Node neighbor in GetNeighbours(currentNode))
+                for (int x = -1; x <= 1; x++)
+                for (int y = -1; y <= 1; y++)
                 {
-                    if (!neighbor.Walkable || closedSet.Contains(neighbor))
-                        continue;
+                    if (x == 0 && y == 0) continue;
+                    Point at = new(currentNode.Location.X + x, currentNode.Location.Y + y);
+                    if (!Map.TerrainOpen(at) || occupied.Contains(at)) continue;
 
-                    int newMovementCostToNeighbor = currentNode.GCost + GetDistance(currentNode, neighbor);
-                    if (newMovementCostToNeighbor < neighbor.GCost || !openSet.Contains(neighbor))
-                    {
-                        neighbor.GCost = newMovementCostToNeighbor;
-                        neighbor.HCost = GetDistance(neighbor, targetNode);
-                        neighbor.Parent = currentNode;
-
-                        if (!openSet.Contains(neighbor))
-                            openSet.Add(neighbor);
-                        else
-                        {
-                            openSet.UpdateItem(neighbor);
-                        }
-                    }
+                    Node neighbor = GetNode(at);
+                    if (closedSet.Contains(neighbor)) continue;
+                    int cost = currentNode.GCost + (x == 0 || y == 0 ? 10 : 14);
+                    bool queued = openSet.Contains(neighbor);
+                    if (queued && cost >= neighbor.GCost) continue;
+                    neighbor.GCost = cost;
+                    neighbor.HCost = GetDistance(neighbor, targetNode);
+                    neighbor.Parent = currentNode;
+                    if (queued) openSet.UpdateItem(neighbor);
+                    else openSet.Add(neighbor);
                 }
             }
 
@@ -268,30 +264,31 @@ namespace Client.MirObjects
 
         private Node GetNode(Point location)
         {
-            return Grid[location.X, location.Y];
+            return Grid[location.X, location.Y] ??= new Node(Map, location.X, location.Y);
         }
 
-        private List<Node> GetNeighbours(Node node)
+        // Reuse the planned route until something blocks it or the server
+        // corrects our position. Never run past a bend or skip the destination.
+        internal List<Node> Remaining(List<Node> route, Point here)
         {
-            List<Node> neighbours = new List<Node>();
-            for (int x = -1; x <= 1; x++)
-            {
-                for (int y = -1; y <= 1; y++)
-                {
-                    if (x == 0 && y == 0) continue;
-
-                    int checkX = node.Location.X + x;
-                    int checkY = node.Location.Y + y;
-
-                    if (checkX >= 0 && checkX < Grid.GetLength(0) && checkY >= 0 && checkY < Grid.GetLength(1))
-                    {
-                        neighbours.Add(Grid[checkX, checkY]);
-                    }
-                }
-            }
-
-            return neighbours;
+            if (route == null || route.Count == 0 || route[^1].Location == here) return null;
+            var end = route[^1].Location;
+            int from = route.FindIndex(n => n.Location == here);
+            if (from >= 0) route.RemoveRange(0, from + 1);
+            if (route.Count > 0 && Functions.InRange(here, route[0].Location, 1) && route[0].Walkable)
+                return route;
+            var replacement = FindPath(here, end);
+            if (replacement == null || replacement.Count < 2) return null;
+            replacement.RemoveAt(0);
+            return replacement;
         }
 
+        internal static bool Straight(List<Node> path, Point start, MirDirection direction, int stride)
+        {
+            if (path.Count < stride) return false;
+            for (int i = 0; i < stride; i++)
+                if (path[i].Location != Functions.PointMove(start, direction, i+1)) return false;
+            return true;
+        }
     }
 }

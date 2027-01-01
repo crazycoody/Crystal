@@ -1408,6 +1408,9 @@ namespace Client.MirScenes.Dialogs
                 SellItemSlot = null;
                 tempCell = null;
             }
+#if PORTABLE
+            if (!GameScene.Scene.InventoryDialog.DrawImage) return;
+#endif
             GameScene.Scene.InventoryDialog.Location = new Point(0, 0);
         }
         public void Show(bool gameshop = false)

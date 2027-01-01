@@ -2,6 +2,19 @@
 
 namespace Client.MirControls
 {
+    internal static class ModalEditors
+    {
+        public static void Refresh()
+        {
+#if PORTABLE
+            GameInput.Synchronize();
+#else
+            foreach (Control control in Program.Form.Controls)
+                if (control is TextBox { Tag: MirTextBox editor }) editor.DialogChanged();
+#endif
+        }
+    }
+
     public enum MirMessageBoxButtons { OK, OKCancel, YesNo, YesNoCancel, Cancel }
 
     public sealed class MirMessageBox : MirImageControl
@@ -147,15 +160,12 @@ namespace Client.MirControls
             if (Parent != null) return;
 
             Parent = MirScene.ActiveScene;
-
+#if PORTABLE
+            ModalArt.Attach(this);
+#endif
             Highlight();
 
-            for (int i = 0; i < Program.Form.Controls.Count; i++)
-            {
-                TextBox T = Program.Form.Controls[i] as TextBox;
-                if (T != null && T.Tag != null && T.Tag != null)
-                    ((MirTextBox)T.Tag).DialogChanged();
-            }
+            ModalEditors.Refresh();
         }
 
 
@@ -188,6 +198,7 @@ namespace Client.MirControls
                         case MirMessageBoxButtons.OK:
                             if (OKButton != null && !OKButton.IsDisposed) OKButton.InvokeMouseClick(null);
                             break;
+                        case MirMessageBoxButtons.Cancel:
                         case MirMessageBoxButtons.OKCancel:
                         case MirMessageBoxButtons.YesNoCancel:
                             if (CancelButton != null && !CancelButton.IsDisposed) CancelButton.InvokeMouseClick(null);
@@ -243,12 +254,7 @@ namespace Client.MirControls
             YesButton = null;
             Buttons = 0;
 
-            for (int i = 0; i < Program.Form.Controls.Count; i++)
-            {
-                TextBox T = (TextBox) Program.Form.Controls[i];
-                if (T != null && T.Tag != null)
-                    ((MirTextBox) T.Tag).DialogChanged();
-            }
+            ModalEditors.Refresh();
         }
 
         #endregion

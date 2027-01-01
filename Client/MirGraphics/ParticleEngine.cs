@@ -1,6 +1,8 @@
 ﻿using Client.MirGraphics.Particles;
 using Client.MirScenes;
+#if !PORTABLE
 using SlimDX;
+#endif
 using System;
 using System.Collections.Generic;
 using System.Drawing;

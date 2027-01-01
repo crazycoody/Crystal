@@ -1,0 +1,5 @@
+name = "crystal_interface"
+description = "Crystal 战斗 HUD、交互、双语界面与客户端协议分发。"
+developer_instructions = """
+负责 Client/MirScenes 的界面、收包、Client/Localization 及约定的语言键。将服务器消息转为显示状态，并调用约定的特效入口。覆盖空闲、触发、过期、切图、死亡及销毁场景。核对不同分辨率和中英文文本，避免每帧创建纹理。跨平台绘图和输入适配位于 Client/Platform，保留原控件事件。报告编译和实际运行各自验证了什么。
+"""

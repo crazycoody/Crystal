@@ -1029,8 +1029,9 @@ namespace Server.MirObjects
 
             foreach (MovementInfo mInfo in mapInfo.Movements.Where(x => x.ShowOnBigMap))
             {
-                Map destMap = Envir.GetMap(mInfo.MapIndex);
-                if (destMap is null)
+                // Opening the map should not start every neighbouring zone.
+                var destination = Envir.MapsOnDemand ? Envir.GetMapInfo(mInfo.MapIndex) : Envir.GetMap(mInfo.MapIndex)?.Info;
+                if (destination is null)
                     continue;
                 var cmInfo = new ClientMovementInfo()
                 {
@@ -1039,7 +1040,7 @@ namespace Server.MirObjects
                     Icon = mInfo.Icon
                 };
 
-                cmInfo.Title = destMap.Info.Title;
+                cmInfo.Title = destination.Title;
 
                 info.Movements.Add(cmInfo);
             }
@@ -7382,7 +7383,8 @@ namespace Server.MirObjects
 
         public void DeleteItem(ulong id, ushort count)
         {
-            var resp = new S.DeleteItem { UniqueID = id, Count = count };
+            // A rejected request removes nothing, even when a nonzero count was requested.
+            var resp = new S.DeleteItem { UniqueID = id };
 
             if (Dead)
             {
@@ -7420,6 +7422,7 @@ namespace Server.MirObjects
                 return;
             }
 
+            resp.Count = count;
             // Adjust or remove
             if (count < item.Count)
                 item.Count -= count;

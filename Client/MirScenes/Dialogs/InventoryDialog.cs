@@ -205,7 +205,10 @@ namespace Client.MirScenes.Dialogs
                     Visible = false,
                 };
             }
-
+#if PORTABLE
+            InventoryArt.Attach(this, _deleteCursorIcon);
+            Disposing += (_, _) => TrackEquipment(null);
+#endif
         }
 
         void Button_Click(object sender, EventArgs e)
@@ -381,9 +384,50 @@ namespace Client.MirScenes.Dialogs
             AddButton.Visible = openLevel >= 10 ? false : true;
         }
 
+#if PORTABLE
+        private long _nextUseFrame;
+        private MirItemCell[] _equipment;
+
+        // The character page is created after the bag, when user information arrives.
+        private void TrackEquipment(MirItemCell[] cells)
+        {
+            if (_equipment == cells) return;
+            if (_equipment != null)
+                foreach (var cell in _equipment)
+                    if (cell != null) cell.AfterDraw -= InventoryArt.Feedback;
+            _equipment = cells;
+            if (cells != null)
+                foreach (var cell in cells)
+                    if (cell != null) cell.AfterDraw += InventoryArt.Feedback;
+        }
+#endif
         public void Process()
         {
+#if PORTABLE
+            var scene = GameScene.Scene;
+            TrackEquipment(scene?.CharacterDialog?.Grid);
+            if (_deleteMode && GameScene.Observing) ToggleDeleteMode(false);
+            if (scene?.ItemLabel is InventoryHint hint) hint.Refresh();
+            // A move or equip reply can populate an empty cell under a stationary pointer.
+            if (scene is { ItemLabel: null } && MouseControl is MirItemCell { Visible: true, IsDisposed: false } source &&
+                source.GridType is MirGridType.Inventory or MirGridType.Equipment &&
+                source.IsMouseOver(CMain.MPoint) && source.Item is { } item && InventoryHint.FindCell(scene, item) == source)
+                scene.CreateItemLabel(item);
+
+            // The dialog layer is cached. Redraw through the final clear frame.
+            if (CMain.Time >= _nextUseFrame && (_nextUseFrame != 0 || CMain.Time < GameScene.UseItemTime))
+            {
+                Redraw();
+                _nextUseFrame = CMain.Time < GameScene.UseItemTime ? CMain.Time + 16 : 0;
+            }
+            var user = GameScene.User;
+            int free = 0;
+            for (int i = user.BeltIdx; i < user.Inventory.Length; i++)
+                if (user.Inventory[i] == null) free++;
+            WeightLabel.Text = free.ToString();
+#else
             WeightLabel.Text = GameScene.User.Inventory.Count(t => t == null).ToString();
+#endif
             //WeightLabel.Text = (MapObject.User.MaxBagWeight - MapObject.User.CurrentBagWeight).ToString();
             GoldLabel.Text = GameScene.Gold.ToString("###,###,##0");
 
@@ -482,6 +526,7 @@ namespace Client.MirScenes.Dialogs
 
         private void DelItemButton_Click(object sender, EventArgs e)
         {
+            if (GameScene.Observing) return;
             if (GameScene.SelectedCell != null &&
                 GameScene.SelectedCell.GridType == MirGridType.Inventory &&
                 GameScene.SelectedCell.Item != null)
@@ -505,6 +550,7 @@ namespace Client.MirScenes.Dialogs
 
         public void ToggleDeleteMode(bool on)
         {
+            if (on && GameScene.Observing) return;
             _deleteMode = on;
 
             DelItemButton.Index = on ? 368 : 366;
@@ -522,6 +568,9 @@ namespace Client.MirScenes.Dialogs
                         ? _deleteCursorIcon.Library.GetSize(366)
                         : Size.Empty;
 
+#if PORTABLE
+                    if (!Library.HasImages) _binSize = _deleteCursorIcon.Size;
+#endif
                     UpdateDeleteCursorPos();
                 }
             }
@@ -543,16 +592,23 @@ namespace Client.MirScenes.Dialogs
 
         public void PromptDelete(MirItemCell cell)
         {
-            if (cell == null || cell.Item == null) return;
+            if (GameScene.Observing || GameScene.User?.Dead != false || cell == null || cell.IsDisposed || cell.Locked ||
+                cell.GridType != MirGridType.Inventory || cell.Item == null) return;
 
             var item = cell.Item;
+            if (item.RentalInformation is { BindingFlags: not BindMode.None })
+            {
+                GameScene.Scene.ChatDialog.ReceiveChat(
+                    GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.UnableRemoveLockedItem), ChatType.System);
+                return;
+            }
+            var count = item.Count;
             var name = item.FriendlyName;
 
             void CancelDelete()
             {
-                GameScene.SelectedCell = null;
-                cell.Locked = false;
-                cell.Opacity = 1F;
+                // An unrelated operation may have locked this cell while the prompt was open.
+                if (GameScene.SelectedCell == cell) GameScene.SelectedCell = null;
                 cell.Redraw();
 
                 ToggleDeleteMode(false);
@@ -560,7 +616,10 @@ namespace Client.MirScenes.Dialogs
 
             void DoDelete(ushort amt)
             {
-                SendDeleteItem(item.UniqueID, amt, false);
+                if (!GameScene.Observing && GameScene.User?.Dead == false && !cell.IsDisposed && !cell.Locked &&
+                    cell.Item == item && item.Count == count && amt > 0 && amt <= count &&
+                    item.RentalInformation is not { BindingFlags: not BindMode.None })
+                    SendDeleteItem(item.UniqueID, amt, false);
 
                 CancelDelete();
             }
@@ -568,17 +627,17 @@ namespace Client.MirScenes.Dialogs
             if (item.Count > 1)
             {
                 var amountPrompt = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.DeleteItemAmountPrompt, name);
-                var amountBox = new MirAmountBox(amountPrompt, item.Image, item.Count);
+                var amountBox = new MirAmountBox(amountPrompt, item.Image, count, 1);
 
                 amountBox.OKButton.Click += (o, a) =>
                 {
-                    var amt = (ushort)Math.Max(1, Math.Min(amountBox.Amount, item.Count));
-                    DoDelete(amt);
+                    DoDelete((ushort)amountBox.Amount);
                 };
 
                 // Cancel closes the amount box AND exits delete mode
                 if (amountBox.CancelButton != null)
                     amountBox.CancelButton.Click += (o, a) => CancelDelete();
+                amountBox.CloseButton.Click += (o, a) => CancelDelete();
 
                 amountBox.Show();
             }
@@ -665,7 +724,9 @@ namespace Client.MirScenes.Dialogs
                     Location = new Point(x * 35 + 12, 3),
                 };
             }
-
+#if PORTABLE
+            InventoryArt.Attach(this);
+#endif
         }
 
         private void BeltPanel_BeforeDraw(object sender, EventArgs e)
@@ -678,6 +739,14 @@ namespace Client.MirScenes.Dialogs
 
         public void Flip()
         {
+#if PORTABLE
+            if (!Library.HasImages)
+            {
+                Index = Index == 1932 ? 1944 : 1932;
+                InventoryArt.LayoutBelt(this);
+                return;
+            }
+#endif
             //0,70 LOCATION
             if (Index == 1932)
             {

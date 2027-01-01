@@ -3,8 +3,10 @@ using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirObjects;
 using Client.MirSounds;
+#if !PORTABLE
 using SlimDX;
 using Font = System.Drawing.Font;
+#endif
 using C = ClientPackets;
 
 namespace Client.MirScenes.Dialogs
@@ -14,6 +16,9 @@ namespace Client.MirScenes.Dialogs
         MirLabel CoordinateLabel, TitleLabel;
         public MirButton CloseButton, ScrollUpButton, ScrollDownButton, ScrollBar, WorldButton, MyLocationButton, TeleportToButton, SearchButton;
         public MirTextBox SearchTextBox;
+#if PORTABLE
+        internal MirButton WalkToButton { get; }
+#endif
 
         private float GapPerRow;
         const int MaximumRows = 18;
@@ -72,6 +77,9 @@ namespace Client.MirScenes.Dialogs
                     ViewPort.SelectedNPCIcon.Visible = false;
                     TeleportToButton.Enabled = false;
                 }
+#if PORTABLE
+                RefreshWalkButton();
+#endif
             }
         }
 
@@ -85,6 +93,9 @@ namespace Client.MirScenes.Dialogs
                 SetButtonsVisibility(false);
                 currentRecord = value;
                 TitleLabel.Text = currentRecord != null ? currentRecord.MapInfo.Title : string.Empty;
+#if PORTABLE
+                TitleLabel.Text = JevText.Translate(TitleLabel.Text);
+#endif
                 ViewPort.UserRadarDot.Visible = currentRecord != null && currentRecord.Index == GameScene.Scene.MapControl.Index;
                 SetButtonsVisibility(true);
             }
@@ -141,8 +152,9 @@ namespace Client.MirScenes.Dialogs
                 if (y > 398)
                     y = 398;
 
-                var row = (y - ScrollUpButton.Location.Y + 13) / GapPerRow;
-                ScrollOffset = (int)row;
+                if (currentRecord == null || GapPerRow <= 0) return;
+                var row = (y - ScrollUpButton.Location.Y - 13) / GapPerRow;
+                ScrollOffset = Math.Clamp((int)Math.Round(row), 0, Math.Max(0, currentRecord.NPCButtons.Count - MaximumRows));
                 SetNPCButtonVisibility(true);
             };
 
@@ -252,6 +264,20 @@ namespace Client.MirScenes.Dialogs
             CloseButton.Click += (o, e) => Hide();
 
             SearchTextBox.Enabled = false;
+#if PORTABLE
+            if (!Library.HasImages) BigMapArt.Attach(this, TitleLabel, CoordinateLabel);
+            else
+            {
+                // Allow enough vertical space for the native editor's Chinese glyphs.
+                SearchTextBox.Location = new Point(59, Size.Height - 31);
+                SearchTextBox.Size = new Size(130, 18);
+                SearchTextBox.TextBox.Watermark = Settings.Language == "Chinese"
+                    ? "人物、地图或坐标 x,y" : "NPC, map or x,y";
+            }
+            WalkToButton = BigMapArt.CreateWalkButton(this);
+            WalkToButton.Click += (_, _) => WalkToNPC();
+            BeforeDraw += (_, _) => RefreshWalkButton();
+#endif
         }
 
         private void MakeCoordinateLabel()
@@ -286,10 +312,17 @@ namespace Client.MirScenes.Dialogs
         public override void Show()
         {
             var map = GameScene.Scene.MapControl;
+#if PORTABLE
+            if (map.BigMap <= 0 && (Libraries.MiniMap.HasImages || map.M2CellInfo == null)) return;
+#else
             if (map.BigMap <= 0) return;
+#endif
 
+#if PORTABLE
+            SearchTextBox.Enabled = true;
+#else
             SearchTextBox.Enabled = false;
-
+#endif
             base.Show();
             TargetMyLocation();
         }
@@ -308,6 +341,15 @@ namespace Client.MirScenes.Dialogs
             ScrollOffset = 0;
             ScrollBar.Visible = false;
             WorldMap.Visible = false;
+#if PORTABLE
+            if (!Library.HasImages)
+            {
+                ViewPort.Visible = true;
+                SearchButton.Visible = ScrollUpButton.Visible = ScrollDownButton.Visible = true;
+                TeleportToButton.Visible = true;
+                HideCoordinateLabel();
+            }
+#endif
             SearchTextBox.Visible = true;
             SelectedNPC = null;
             if (!GameScene.MapInfoList.ContainsKey(MapIndex))
@@ -326,6 +368,15 @@ namespace Client.MirScenes.Dialogs
             {
                 if (row.Info.ObjectID != NPCIndex) continue;
 
+#if PORTABLE
+                if (!row.Visible)
+                {
+                    int index = CurrentRecord.NPCButtons.IndexOf(row);
+                    ScrollOffset = Math.Clamp(index - MaximumRows / 2, 0,
+                        Math.Max(0, CurrentRecord.NPCButtons.Count - MaximumRows));
+                    SetNPCButtonVisibility(true);
+                }
+#endif
                 SelectedNPC = row;
                 return;
             }
@@ -384,7 +435,7 @@ namespace Client.MirScenes.Dialogs
 
         private void ScrollDown()
         {
-            if (ScrollOffset >= currentRecord.NPCButtons.Count - MaximumRows) return;
+            if (currentRecord == null || ScrollOffset >= currentRecord.NPCButtons.Count - MaximumRows) return;
             ScrollOffset++;
             SetNPCButtonVisibility(true);
         }
@@ -392,9 +443,42 @@ namespace Client.MirScenes.Dialogs
         private void OpenWorldMap()
         {
             WorldMap.Visible = true;
+#if PORTABLE
+            if (!Library.HasImages)
+            {
+                ViewPort.Visible = false;
+                SearchButton.Visible = ScrollUpButton.Visible = ScrollDownButton.Visible = ScrollBar.Visible = false;
+                TeleportToButton.Visible = false;
+                HideCoordinateLabel();
+            }
+#endif
             SearchTextBox.Visible = false;
             SetButtonsVisibility(false);
         }
+
+#if PORTABLE
+        private void RefreshWalkButton()
+        {
+            WalkToButton.Visible = !WorldMap.Visible;
+            WalkToButton.Enabled = SelectedNPC != null && !WorldMap.Visible && !GameScene.Observing &&
+                GameScene.User is { Dead: false } && GameScene.Scene?.MapControl is { PathFinder: not null } map &&
+                TargetMapIndex == map.Index && CurrentRecord?.Index == map.Index;
+        }
+
+        private void WalkToNPC()
+        {
+            // The map or player state can change between drawing and clicking.
+            RefreshWalkButton();
+            if (!WalkToButton.Visible || !WalkToButton.Enabled) return;
+            if (!RouteMap.Navigate(this, SelectedNPC.Info.Location, adjacent: true))
+            {
+                MirMessageBox.Show(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.CouldNotFindPath));
+                return;
+            }
+            GameInput.ActiveControl = null;
+            Hide();
+        }
+#endif
 
         private void TeleportToNPC()
         {
@@ -423,7 +507,20 @@ namespace Client.MirScenes.Dialogs
                 SearchTextBox.SetFocus();
             }
 
-            if (!string.IsNullOrWhiteSpace(SearchTextBox.Text) && SearchTextBox.Text.Length > 2) return;
+            if (string.IsNullOrWhiteSpace(SearchTextBox.Text)) return;
+#if PORTABLE
+            if (RouteMap.Coordinates(SearchTextBox.Text, out var target))
+            {
+                if (!RouteMap.Navigate(this,target))
+                    MirMessageBox.Show(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.CouldNotFindPath));
+                GameInput.ActiveControl = null;
+                return;
+            }
+            // The server only accepts three or more characters. Localised names
+            // and their original packet names belong to the same map record.
+            if (Program.Local && BigMapArt.FindLocalNpc(this, SearchTextBox.Text.Trim())) return;
+#endif
+            if (SearchTextBox.Text.Length < 3) return;
 
             if (CMain.Now < NextSearchTime) return;
 
@@ -538,6 +635,13 @@ namespace Client.MirScenes.Dialogs
 
                 ButtonList.Add(button);
             }
+#if PORTABLE
+            if (!Library.HasImages)
+            {
+                TitleLabel.Visible = false;
+                BigMapArt.World(this, ButtonList, icons);
+            }
+#endif
         }
     }
 
@@ -602,6 +706,8 @@ namespace Client.MirScenes.Dialogs
 
         private void UpdateBigMapCoordinates(object sender, MouseEventArgs e)
         {
+            if (ScaleX <= 0 || ScaleY <= 0) return;
+            ParentDialog.ShowCoordinateLabel();
             int MouseCoordsOnBigMap_MapValue_X = (int)((e.Location.X - BigMap_MouseCoordsProcessing_OffsetX) / ScaleX);
             int MouseCoordsOnBigMap_MapValue_Y = (int)((e.Location.Y - BigMap_MouseCoordsProcessing_OffsetY) / ScaleY);
 
@@ -611,10 +717,14 @@ namespace Client.MirScenes.Dialogs
 
         private void OnMouseClick(object sender, MouseEventArgs e)
         {
+            var map = GameScene.Scene.MapControl;
+            if (e.Button != MouseButtons.Left || ScaleX <= 0 || ScaleY <= 0 ||
+                ParentDialog.CurrentRecord?.Index != map.Index) return;
             int X = (int)((e.Location.X - BigMap_MouseCoordsProcessing_OffsetX) / ScaleX);
             int Y = (int)((e.Location.Y - BigMap_MouseCoordsProcessing_OffsetY) / ScaleY);
 
-            var path = GameScene.Scene.MapControl.PathFinder.FindPath(MapObject.User.CurrentLocation, new Point(X, Y));
+            if ((uint)X >= map.Width || (uint)Y >= map.Height) return;
+            var path = map.PathFinder.FindPath(MapObject.User.CurrentLocation, new Point(X, Y));
 
             if (path == null || path.Count == 0)
             {
@@ -632,6 +742,7 @@ namespace Client.MirScenes.Dialogs
         {
             if (!Parent.Visible) return;
 
+            ScaleX = ScaleY = 0;
             MouseMove -= UpdateBigMapCoordinates;
 
             BigMapRecord currentRecord;
@@ -641,12 +752,34 @@ namespace Client.MirScenes.Dialogs
             ParentDialog.CurrentRecord = currentRecord;
             int index = currentRecord.MapInfo.BigMap;
 
-            if (index <= 0)
-                return;
-
+            if (currentRecord.MapInfo.Width <= 0 || currentRecord.MapInfo.Height <= 0) return;
+#if PORTABLE
+            var preview = Libraries.MiniMap.HasImages ? null : DialogArt.MapPreview(index);
+            if (!Libraries.MiniMap.HasImages)
+            {
+                if (preview == null && currentRecord.Index == GameScene.Scene.MapControl.Index)
+                    preview = DialogArt.MapPreview(GameScene.Scene.MapControl.MiniMap)
+                        ?? RouteMap.Plan(GameScene.Scene.MapControl);
+                if (preview == null)
+                {
+                    Location = new Point(14,52);
+                    Size = new Size(568,380);
+                    DialogArt.Label("暂无此地图的预览图",DisplayLocation.X+284,DisplayLocation.Y+190,15,DialogArt.Muted,true);
+                    return;
+                }
+                Size = BigMapArt.ViewSize(new Size(preview.Width,preview.Height));
+                BigMapArt.Pin(UserRadarDot,12,DialogArt.Ice);
+                BigMapArt.Pin(SelectedNPCIcon,14,DialogArt.Danger);
+                foreach (var player in Players) BigMapArt.Pin(player,8,0xff6fa1ff);
+            }
+            else
+#endif
+            {
+                if (index <= 0) return;
+                Size = Libraries.MiniMap.GetSize(index);
+            }
+            if (Size.IsEmpty) return;
             MouseMove += UpdateBigMapCoordinates;
-
-            Size = Libraries.MiniMap.GetSize(index);
             Rectangle viewRect = new Rectangle(0, 0, Math.Min(568, Size.Width), Math.Min(380, Size.Height));
 
             viewRect.X = 14 + (568 - viewRect.Width) / 2;
@@ -673,7 +806,12 @@ namespace Client.MirScenes.Dialogs
             if (viewRect.X < 0) viewRect.X = 0;
             if (viewRect.Y < 0) viewRect.Y = 0;
 
-            Libraries.MiniMap.Draw(index, DisplayLocation, Size, Color.FromArgb(255, 255, 255));
+#if PORTABLE
+            if (preview != null)
+                DialogArt.DrawMap(preview, DisplayRectangle);
+            else
+#endif
+                Libraries.MiniMap.Draw(index, DisplayLocation, Size, Color.FromArgb(255, 255, 255));
 
             int startPointX = (int)(viewRect.X / ScaleX);
             int startPointY = (int)(viewRect.Y / ScaleY);
@@ -681,6 +819,9 @@ namespace Client.MirScenes.Dialogs
             var map = GameScene.Scene.MapControl;
             if (ParentDialog.TargetMapIndex == map.Index)
             {
+#if PORTABLE
+                RouteMap.DrawPath(map, DisplayRectangle, ScaleX, ScaleY);
+#endif
                 float x;
                 float y;
                 foreach (var ob in  MapControl.Objects.Values)
@@ -704,8 +845,8 @@ namespace Client.MirScenes.Dialogs
                     DXManager.Draw(DXManager.RadarTexture, new Rectangle(0, 0, 2, 2), new Vector3((float)(x - 0.5), (float)(y - 0.5), 0.0F), colour);
                 }
 
-                x = MapObject.User.CurrentLocation.X * ScaleX;
-                y = MapObject.User.CurrentLocation.Y * ScaleY;
+                x = (MapObject.User.CurrentLocation.X + .5f) * ScaleX;
+                y = (MapObject.User.CurrentLocation.Y + .5f) * ScaleY;
                 var s = UserRadarDot.Size;
                 UserRadarDot.Location = new Point((int)x - s.Width / 2, (int)y - s.Height / 2);
 
@@ -759,20 +900,23 @@ namespace Client.MirScenes.Dialogs
                 var movementInfo = record.Key;
                 var button = record.Value;
 
-                float x = movementInfo.Location.X * ScaleX;
-                float y = movementInfo.Location.Y * ScaleY;
+                float x = (movementInfo.Location.X + .5f) * ScaleX;
+                float y = (movementInfo.Location.Y + .5f) * ScaleY;
 
-                var s = Libraries.MapLinkIcon.GetSize(button.Index);
+#if PORTABLE
+                if (!Libraries.MapLinkIcon.HasImages) BigMapArt.Pin(button,10,DialogArt.Gold);
+#endif
+                var s = button.Size;
 
                 button.Location = new Point((int)x - s.Width / 2, (int)y - s.Height / 2);
             }
 
             if (ParentDialog.SelectedNPC != null && SelectedNPCIcon.Visible)
             {
-                float x = ParentDialog.SelectedNPC.Info.Location.X * ScaleX;
-                float y = ParentDialog.SelectedNPC.Info.Location.Y * ScaleY;
+                float x = (ParentDialog.SelectedNPC.Info.Location.X + .5f) * ScaleX;
+                float y = (ParentDialog.SelectedNPC.Info.Location.Y + .5f) * ScaleY;
 
-                var s = Libraries.MapLinkIcon.GetSize(SelectedNPCIcon.Index);
+                var s = SelectedNPCIcon.Size;
 
                 SelectedNPCIcon.Location = new Point((int)x - s.Width / 2, (int)y - s.Height / 2);
             }
@@ -832,6 +976,11 @@ namespace Client.MirScenes.Dialogs
             MouseWheel += (o, e) => ParentDialog.BigMap_MouseWheel(o, e);
             ParentChanged += (o, e) => SetParent();
             Click += (o, e) => Select();
+#if PORTABLE
+            if (Program.Local && Settings.Language == "Chinese")
+                NameLabel.Text = JevText.NpcName(Info.Name);
+            if (!Libraries.Title.HasImages) BigMapArt.Row(this);
+#endif
         }
 
         private void SetParent()

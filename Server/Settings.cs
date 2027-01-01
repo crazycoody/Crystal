@@ -343,23 +343,17 @@ namespace Server
         public static int BuyGTGold = 10000000, ExtendGT = 1000000, GTDays = 30;
 
         public static readonly string DbLanguageFile = @"DbLanguage.json";
-        public static void LoadVersion()
+        public static void LoadVersion() => LoadVersion(null);
+
+        // Setup.ini stores a comma-delimited list. A host that already has the
+        // individual paths can supply them directly, including literal commas.
+        public static void LoadVersion(IEnumerable<string> paths)
         {
             try
             {
                 VersionHashes = new List<byte[]>();
 
-                var paths = VersionPath.Split(',');
-
-                //foreach (var path in paths)
-                //{
-                //    if (File.Exists(path))
-                //        using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read))
-                //        using (MD5CryptoServiceProvider md5 = new MD5CryptoServiceProvider())
-                //            VersionHashes.Add(md5.ComputeHash(stream));
-                //}
-
-                foreach (var path in paths)
+                foreach (var path in paths ?? VersionPath.Split(','))
                 {
                     if (File.Exists(path))
                         using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read))

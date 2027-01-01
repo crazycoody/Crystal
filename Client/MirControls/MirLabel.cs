@@ -1,10 +1,14 @@
-﻿using System.Drawing.Drawing2D;
+﻿#if !PORTABLE
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
+#endif
 using Client.MirGraphics;
+#if !PORTABLE
 using SlimDX;
 using SlimDX.Direct3D9;
 using Font = System.Drawing.Font;
+#endif
 
 namespace Client.MirControls
 {

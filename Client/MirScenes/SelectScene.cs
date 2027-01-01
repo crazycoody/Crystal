@@ -11,6 +11,9 @@ namespace Client.MirScenes
     {
         public MirImageControl Background, Title;
         private NewCharacterDialog _character;
+#if PORTABLE
+        internal readonly MirControl Assets, Display;
+#endif
 
         public MirLabel ServerLabel;
         public MirAnimatedControl CharacterDisplay;
@@ -118,26 +121,7 @@ namespace Client.MirScenes
             ExitGame.Click += (o, e) => Program.Form.Close();
 
 
-            CharacterDisplay = new MirAnimatedControl
-            {
-                Animated = true,
-                AnimationCount = 16,
-                AnimationDelay = 250,
-                FadeIn = true,
-                FadeInDelay = 75,
-                FadeInRate = 0.1F,
-                Index = 220,
-                Library = Libraries.ChrSel,
-                Location = new Point(260, 420),
-                Parent = Background,
-                UseOffSet = true,
-                Visible = false
-            };
-            CharacterDisplay.AfterDraw += (o, e) =>
-            {
-                // if (_selected >= 0 && _selected < Characters.Count && characters[_selected].Class == MirClass.Wizard)
-                Libraries.ChrSel.DrawBlend(CharacterDisplay.Index + 560, CharacterDisplay.DisplayLocationWithoutOffSet, Color.White, true);
-            };
+            CharacterDisplay = CreateCharacterDisplay(Background);
 
             CharacterButtons = new CharacterButton[4];
 
@@ -213,12 +197,45 @@ namespace Client.MirScenes
                 DrawFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter,
                 Border = true,
             };
+#if PORTABLE
+            if (!Program.QuickPlay) (Assets, Display) = EntryToolbar.Attach(this);
+#endif
             UpdateInterface();
+        }
+
+        // Both local and online rosters use the same library indices and anchor.
+        internal static int FirstCharacterFrame(MirClass job, MirGender gender)
+        {
+            bool male = gender == MirGender.Male;
+            return job switch
+            {
+                MirClass.Warrior => male ? 20 : 300,
+                MirClass.Wizard => male ? 40 : 320,
+                MirClass.Taoist => male ? 60 : 340,
+                MirClass.Assassin => male ? 80 : 360,
+                MirClass.Archer => male ? 100 : 140,
+                _ => 220
+            };
+        }
+
+        internal static MirAnimatedControl CreateCharacterDisplay(MirControl parent)
+        {
+            var display = new MirAnimatedControl
+            {
+                Animated = true, AnimationCount = 16, AnimationDelay = 250,
+                FadeIn = true, FadeInDelay = 75, FadeInRate = 0.1F,
+                Index = 220, Library = Libraries.ChrSel,
+                Location = new Point(260, 420), Parent = parent,
+                UseOffSet = true, Visible = false
+            };
+            display.AfterDraw += (o, e) => Libraries.ChrSel.DrawBlend(
+                display.Index + 560, display.DisplayLocationWithoutOffSet, Color.White, true);
+            return display;
         }
 
         private void SelectScene_KeyPress(object sender, KeyPressEventArgs e)
         {
-            if (e.KeyChar != (char)Keys.Enter) return;
+            if (e.Handled || e.KeyChar != (char)Keys.Enter) return;
             if (StartGameButton.Enabled)
                 StartGame();
             e.Handled = true;
@@ -233,18 +250,15 @@ namespace Client.MirScenes
 
         private void OpenNewCharacterDialog()
         {
+            if (_character?.Visible == true || Characters.Count >= CharacterButtons.Length) return;
             if (_character == null || _character.IsDisposed)
             {
                 _character = new NewCharacterDialog { Parent = this };
 
                 _character.OnCreateCharacter += (o, e) =>
                 {
-                    Network.Enqueue(new C.NewCharacter
-                    {
-                        Name = _character.NameTextBox.Text,
-                        Class = _character.Class,
-                        Gender = _character.Gender
-                    });
+                    Network.Enqueue(ClientCommands.Create(
+                        _character.NameTextBox.Text, _character.Class, _character.Gender));
                 };
             }
 
@@ -254,6 +268,8 @@ namespace Client.MirScenes
 
         public void StartGame()
         {
+            if (!StartGameButton.Enabled || _selected < 0 || _selected >= Characters.Count ||
+                Controls.Any(control => control.Visible && control.Modal)) return;
             if (!Libraries.Loaded)
             {
                 MirAnimatedControl loadProgress = new MirAnimatedControl
@@ -278,10 +294,7 @@ namespace Client.MirScenes
             }
             StartGameButton.Enabled = false;
 
-            Network.Enqueue(new C.StartGame
-            {
-                CharacterIndex = Characters[_selected].Index
-            });
+            Network.Enqueue(ClientCommands.Enter(Characters[_selected]));
         }
 
         public override void Process()
@@ -322,7 +335,7 @@ namespace Client.MirScenes
 
         private void NewCharacter(S.NewCharacter p)
         {
-            _character.OKButton.Enabled = true;
+            if (_character?.CompleteCreation() != true) return;
 
             switch (p.Result)
             {
@@ -338,6 +351,15 @@ namespace Client.MirScenes
                     MirMessageBox.Show(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GenderNotExistContactGM));
                     break;
                 case 3:
+#if PORTABLE
+                    if (Program.Local && !Program.QuickPlay)
+                    {
+                        MirMessageBox.Show(Settings.Language == "Chinese"
+                            ? "本机服当前未开放该职业，请选择其他职业。"
+                            : "This class is unavailable on the local server. Please choose another class.");
+                        break;
+                    }
+#endif
                     MirMessageBox.Show(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ClassNotExistContactGM));
                     break;
                 case 4:
@@ -352,6 +374,7 @@ namespace Client.MirScenes
         }
         private void NewCharacter(S.NewCharacterSuccess p)
         {
+            if (_character?.CompleteCreation() != true) return;
             _character.Dispose();
             MirMessageBox.Show(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.YourCharacterCreatedSuccessfully));
 
@@ -467,7 +490,11 @@ namespace Client.MirScenes
                     break;
                 case 4:
 
+#if PORTABLE
+                    Settings.Resolution = Program.Form.NegotiateResolution(p.Resolution);
+#else
                     if (p.Resolution < Settings.Resolution || Settings.Resolution == 0) Settings.Resolution = p.Resolution;
+#endif
 
                     switch (Settings.Resolution)
                     {
@@ -494,6 +521,8 @@ namespace Client.MirScenes
         }
         private void UpdateInterface()
         {
+            _selected = Characters.Count == 0 ? -1 : Math.Clamp(_selected, 0, Characters.Count - 1);
+            NewCharacterButton.Enabled = Characters.Count < CharacterButtons.Length;
             for (int i = 0; i < CharacterButtons.Length; i++)
             {
                 CharacterButtons[i].Selected = i == _selected;
@@ -503,26 +532,7 @@ namespace Client.MirScenes
             if (_selected >= 0 && _selected < Characters.Count)
             {
                 CharacterDisplay.Visible = true;
-                //CharacterDisplay.Index = ((byte)Characters[_selected].Class + 1) * 20 + (byte)Characters[_selected].Gender * 280; 
-
-                switch ((MirClass)Characters[_selected].Class)
-                {
-                    case MirClass.Warrior:
-                        CharacterDisplay.Index = (byte)Characters[_selected].Gender == 0 ? 20 : 300; //220 : 500;
-                        break;
-                    case MirClass.Wizard:
-                        CharacterDisplay.Index = (byte)Characters[_selected].Gender == 0 ? 40 : 320; //240 : 520;
-                        break;
-                    case MirClass.Taoist:
-                        CharacterDisplay.Index = (byte)Characters[_selected].Gender == 0 ? 60 : 340; //260 : 540;
-                        break;
-                    case MirClass.Assassin:
-                        CharacterDisplay.Index = (byte)Characters[_selected].Gender == 0 ? 80 : 360; //280 : 560;
-                        break;
-                    case MirClass.Archer:
-                        CharacterDisplay.Index = (byte)Characters[_selected].Gender == 0 ? 100 : 140; //160 : 180;
-                        break;
-                }
+                CharacterDisplay.Index = FirstCharacterFrame(Characters[_selected].Class, Characters[_selected].Gender);
 
                 LastAccessLabel.Text = Characters[_selected].LastAccess == DateTime.MinValue ? GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Never) : Characters[_selected].LastAccess.ToString("yyyy/MM/dd HH:mm:ss");
                 LastAccessLabel.Visible = true;

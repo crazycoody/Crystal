@@ -203,7 +203,7 @@ namespace Client.MirControls
 
             if (e.KeyChar == (char)Keys.Enter)
             {
-                if (OKButton != null && !OKButton.IsDisposed)
+                if (OKButton is { IsDisposed: false, Visible: true, Enabled: true })
                     OKButton.InvokeMouseClick(EventArgs.Empty);
                 e.Handled = true;
             }
@@ -219,6 +219,13 @@ namespace Client.MirControls
         {
             int x = ItemImage.DisplayLocation.X, y = ItemImage.DisplayLocation.Y;
 
+#if PORTABLE
+            if (!Libraries.Items.HasImages)
+            {
+                DialogArt.Cursor(ImageIndex, new Point(x + ItemImage.Size.Width / 2, y + ItemImage.Size.Height / 2));
+                return;
+            }
+#endif
             Size s = Libraries.Items.GetTrueSize(ImageIndex);
 
             x += (ItemImage.Size.Width - s.Width) / 2;
@@ -232,31 +239,12 @@ namespace Client.MirControls
             if (Parent != null) return;
 
             Parent = MirScene.ActiveScene;
-
+#if PORTABLE
+            ModalArt.Attach(this);
+#endif
             Highlight();
 
-            for (int i = 0; i < Program.Form.Controls.Count; i++)
-            {
-                TextBox T = Program.Form.Controls[i] as TextBox;
-                if (T != null && T.Tag != null && T.Tag != null)
-                    ((MirTextBox)T.Tag).DialogChanged();
-            }
-            
-            /*
-            CMain.Shift = false;
-            CMain.Ctrl = false;
-            CMain.Alt = false;
-
-            Parent = MirScene.ActiveScene;
-            Activate();
-            Highlight();
-
-            for (int i = 0; i < Main.This.Controls.Count; i++)
-            {
-                TextBox T = (TextBox)Main.This.Controls[i];
-                if (T != null && T.Tag != null && T.Tag != null)
-                    ((MirTextBox)T.Tag).DialogChanged();
-            }*/
+            ModalEditors.Refresh();
         }
         public override void OnKeyDown(KeyEventArgs e)
         {
@@ -274,7 +262,7 @@ namespace Client.MirControls
 
             if (e.KeyChar == (char)Keys.Escape)
                 CancelButton.InvokeMouseClick(EventArgs.Empty);
-            else if (e.KeyChar == (char)Keys.Enter)
+            else if (e.KeyChar == (char)Keys.Enter && OKButton is { IsDisposed: false, Visible: true, Enabled: true })
                 OKButton.InvokeMouseClick(EventArgs.Empty);
             e.Handled = true;
         }
@@ -287,12 +275,7 @@ namespace Client.MirControls
 
             if (!disposing) return;
 
-            for (int i = 0; i < Program.Form.Controls.Count; i++)
-            {
-                TextBox T = (TextBox)Program.Form.Controls[i];
-                if (T != null && T.Tag != null && T.Tag != null)
-                    ((MirTextBox)T.Tag).DialogChanged();
-            }
+            ModalEditors.Refresh();
         }
 
         #endregion

@@ -2,6 +2,16 @@
 {
     public const string ProductCodename = "Crystal";
 
+    // Character creation and hero creation share the server's character set.
+    // Reserved names and uniqueness are still enforced by the server.
+    public static bool ValidCharacterName(string name)
+    {
+        if (name == null || name.Length is < MinCharacterNameLength or > MaxCharacterNameLength) return false;
+        foreach (char c in name)
+            if (!(char.IsAsciiLetterOrDigit(c) || c == '_' || c is >= '\u4e00' and <= '\u9fa5')) return false;
+        return true;
+    }
+
     public const int
 
         MinAccountIDLength = 3,

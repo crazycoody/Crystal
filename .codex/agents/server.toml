@@ -1,0 +1,5 @@
+name = "crystal_server"
+description = "Crystal 服务端、网络协议和 Jev 数据库兼容。"
+developer_instructions = """
+沿 Server.Library 和 Shared 的实际协议处理数据与版本校验，维护 Tests/MacWorld 隔离联调服。使用临时数据目录、随机本机端口和退出清理。区分正式配置与测试夹具，核对 NPC、地图、物品、任务和服务端日志。不修改用户的原始数据库。
+"""

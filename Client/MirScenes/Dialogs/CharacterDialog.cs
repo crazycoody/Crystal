@@ -46,6 +46,9 @@ namespace Client.MirScenes.Dialogs
             };
             CharacterPage.AfterDraw += (o, e) =>
             {
+#if PORTABLE
+                if (!CharacterPage.DrawImage) return;
+#endif
                 if (Libraries.StateItems == null) return;
                 ItemInfo RealItem = null;
                 if (Grid[(int)EquipmentSlot.Armour].Item != null)
@@ -118,7 +121,8 @@ namespace Client.MirScenes.Dialogs
             };
             StatePage.BeforeDraw += (o, e) =>
             {
-                ExpPLabel.Text = string.Format("{0:0.##%}", actor.Experience / (double)actor.MaxExperience);
+                ExpPLabel.Text = actor.MaxExperience > 0
+                    ? string.Format("{0:0.##%}", actor.Experience / (double)actor.MaxExperience) : "—";
                 BagWLabel.Text = string.Format("{0}/{1}", actor.CurrentBagWeight, actor.Stats[Stat.BagWeight]);
                 WearWLabel.Text = string.Format("{0}/{1}", actor.CurrentWearWeight, actor.Stats[Stat.WearWeight]);
                 HandWLabel.Text = string.Format("{0}/{1}", actor.CurrentHandWeight, actor.Stats[Stat.HandWeight]);
@@ -591,6 +595,10 @@ namespace Client.MirScenes.Dialogs
                 StartIndex -= 7;
                 RefreshInterface();
             };
+#if PORTABLE
+            if (!Library.HasImages || !Libraries.Prguse.HasImages || !Libraries.MagIcon2.HasImages)
+                CharacterArt.Attach(this, Actor);
+#endif
         }
 
         public override void Show()
@@ -601,7 +609,7 @@ namespace Client.MirScenes.Dialogs
 
         public override void Hide()
         {
-            GameScene.Scene.SocketDialog.Hide();
+            GameScene.Scene?.SocketDialog?.Hide();
             base.Hide();
         }
 
@@ -682,6 +690,9 @@ namespace Client.MirScenes.Dialogs
 
             NameLabel.Text = Actor.Name;
             GuildLabel.Text = Actor.GuildName + " " + Actor.GuildRankName;
+
+            if (StartIndex >= Actor.Magics.Count)
+                StartIndex = Math.Max(0, (Actor.Magics.Count - 1) / Magics.Length * Magics.Length);
 
             for (int i = 0; i < Magics.Length; i++)
             {

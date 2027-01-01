@@ -433,7 +433,7 @@ namespace Server.MirEnvir
         {
             try
             {
-                string fileName = Path.Combine(Settings.MapPath, Info.FileName + ".map");
+                string fileName = Envir.ResolveMapPath(Info);
                 if (File.Exists(fileName))
                 {
                     byte[] fileBytes = File.ReadAllBytes(fileName);

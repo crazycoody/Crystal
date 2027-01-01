@@ -3,7 +3,9 @@ using Client.MirGraphics;
 using Client.MirScenes;
 using Client.MirSounds;
 using Client.MirScenes.Dialogs;
+#if !PORTABLE
 using SlimDX;
+#endif
 
 namespace Client.MirObjects
 {
@@ -31,6 +33,15 @@ namespace Client.MirObjects
 
         private static uint lastTargetObjectId;
         private static uint targetObjectID;
+#if PORTABLE
+        internal static void ResetTargets()
+        {
+            // TargetObjectID's setter cannot forget a removed target whose
+            // current ID is already zero. IDs can be reused on another login.
+            mouseObjectID = targetObjectID = magicObjectID = lastTargetObjectId = 0;
+            MouseObject = TargetObject = MagicObject = null;
+        }
+#endif
         public static uint TargetObjectID
         {
             get => targetObjectID;
@@ -65,6 +76,50 @@ namespace Client.MirObjects
         public bool Dead, Hidden, SitDown, Sneaking;
         public PoisonType Poison;
         public long DeadTime;
+#if PORTABLE
+        internal long RevivalStarted = -1;
+        // The map renderer sets this only for actors being drawn. Labels and the
+        // transparency pass can then reuse that decision without decoding a map.
+        internal bool BodyFallbackActive;
+        internal int BodyFrameIndex => this is PlayerObject player ? DrawFrame + player.ArmourOffSet : DrawFrame;
+        internal bool HasBodyFrame => this switch
+        {
+            MonsterObject { Frame: null } or MonsterObject { UsingFallbackTiming: true } => false,
+            PlayerObject or NPCObject or MonsterObject => BodyLibrary?.CanDraw(BodyFrameIndex) == true,
+            _ => true
+        };
+
+        protected void UpdateBodyBounds()
+        {
+            // Process runs even outside the viewport. Only read the header here.
+            var index = BodyFrameIndex;
+            FinalDrawLocation = DrawLocation.Add(BodyLibrary.GetOffSet(index));
+            DisplayRectangle = new Rectangle(DrawLocation, BodyLibrary.GetSize(index));
+        }
+
+        protected bool BodyMouseOver(Point point)
+        {
+            bool fallbackHit = Program.TestArtwork && (!Hidden || this == User) &&
+                new Rectangle(DrawLocation.X + 4, DrawLocation.Y - 24, 40, 52).Contains(point);
+            if (BodyLibrary == null) return fallbackHit;
+            int index = BodyFrameIndex;
+            bool sameCell = MapControl.MapLocation == CurrentLocation;
+            // NPCObject.Draw uses DrawTinted. Its mask may be outside the
+            // base image, so test it before rejecting points by the base size.
+            if (!sameCell && !BodyFallbackActive && this is NPCObject { Colour.A: > 0 } &&
+                BodyLibrary.MaskHit(index, point.Subtract(DrawLocation))) return true;
+            // Use the same frame and current movement as Draw, including armour offsets.
+            Point local = point.Subtract(DrawLocation.Add(BodyLibrary.GetOffSet(index)));
+            if (!sameCell && !fallbackHit)
+            {
+                Size size = BodyLibrary.GetSize(index);
+                if (local.X < -2 || local.Y < -2 || local.X >= size.Width + 2 || local.Y >= size.Height + 2)
+                    return false;
+            }
+            if (!HasBodyFrame) return fallbackHit;
+            return sameCell || BodyLibrary.VisiblePixel(index, local, false);
+        }
+#endif
         public byte AI;
         public bool InTrapRock;
         public int JumpDistance;
@@ -425,7 +480,11 @@ namespace Client.MirObjects
 
         public virtual void CreateLabel()
         {
-            NameLabel = GetOrCreateLabel(Name, NameColour, Color.Transparent, false, true);
+            string display = Name;
+#if PORTABLE
+            if (this is MonsterObject) display = JevText.MonsterName(Name);
+#endif
+            NameLabel = GetOrCreateLabel(display, NameColour, Color.Transparent, false, true);
         }
         public virtual void DrawName()
         {

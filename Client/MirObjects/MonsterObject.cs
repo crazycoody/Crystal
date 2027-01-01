@@ -437,11 +437,15 @@ namespace Client.MirObjects
             DrawLocation = DrawLocation.Add(ManualLocationOffset);
             DrawLocation.Offset(GlobalDisplayLocationOffset);
 
+#if PORTABLE
+            if (BodyLibrary != null && update) UpdateBodyBounds();
+#else
             if (BodyLibrary != null && update)
             {
                 FinalDrawLocation = DrawLocation.Add(BodyLibrary.GetOffSet(DrawFrame));
                 DisplayRectangle = new Rectangle(DrawLocation, BodyLibrary.GetTrueSize(DrawFrame));
             }
+#endif
 
             for (int i = 0; i < Effects.Count; i++)
                 Effects[i].Process();
@@ -467,6 +471,28 @@ namespace Client.MirObjects
             }
         }
 
+#if PORTABLE
+        internal bool UsingFallbackTiming { get; private set; }
+
+        // ProcessFrames consumes the network action queue on animation ticks.
+        // A sparse action table must not stall walking, dying or reviving.
+        internal void EnsureActionTiming()
+        {
+            UsingFallbackTiming = Frame is not { Count: > 0, Interval: > 0 };
+            if (!UsingFallbackTiming) return;
+            var timing = CurrentAction switch
+            {
+                MirAction.Running or MirAction.Pushed or MirAction.Jump or MirAction.DashL or
+                    MirAction.DashR or MirAction.DashAttack => MirAction.Walking,
+                MirAction.Attack2 or MirAction.Attack3 or MirAction.AttackRange1 or MirAction.AttackRange2 or
+                    MirAction.AttackRange3 or MirAction.Special => MirAction.Attack1,
+                MirAction.Skeleton => MirAction.Dead,
+                _ => CurrentAction
+            };
+            if (!FrameSet.DefaultMonster.TryGetValue(timing, out Frame))
+                Frame = FrameSet.DefaultMonster[MirAction.Standing];
+        }
+#endif
         public bool SetAction()
         {
             if (NextAction != null && !GameScene.CanMove)
@@ -518,7 +544,11 @@ namespace Client.MirObjects
 
                 FrameIndex = 0;
 
+#if PORTABLE
+                EnsureActionTiming();
+#else
                 if (Frame == null) return false;
+#endif
 
                 FrameInterval = Frame.Interval;
             }
@@ -636,7 +666,11 @@ namespace Client.MirObjects
 
                 FrameIndex = 0;
 
+#if PORTABLE
+                EnsureActionTiming();
+#else
                 if (Frame == null) return false;
+#endif
 
                 FrameInterval = Frame.Interval;
 
@@ -4293,11 +4327,17 @@ namespace Client.MirObjects
         public override void Draw()
         {
             DrawBehindEffects(Settings.Effect);
-
+#if PORTABLE
+            if (BodyFallbackActive) return;
+#endif
             float oldOpacity = DXManager.Opacity;
             if (Hidden && !DXManager.Blending) DXManager.SetOpacity(0.5F);
 
-            if (BodyLibrary == null || Frame == null) return;
+            if (BodyLibrary == null || Frame == null)
+            {
+                DXManager.SetOpacity(oldOpacity);
+                return;
+            }
 
             bool oldGrayScale = DXManager.GrayScale;
             Color drawColour = ApplyDrawColour();
@@ -4314,7 +4354,11 @@ namespace Client.MirObjects
 
         public override bool MouseOver(Point p)
         {
+#if PORTABLE
+            return BodyMouseOver(p);
+#else
             return MapControl.MapLocation == CurrentLocation || BodyLibrary != null && BodyLibrary.VisiblePixel(DrawFrame, p.Subtract(FinalDrawLocation), false);
+#endif
         }
 
         public override void DrawBehindEffects(bool effectsEnabled)

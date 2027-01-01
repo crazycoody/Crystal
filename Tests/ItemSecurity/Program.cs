@@ -537,6 +537,28 @@ foreach (int invalid in new[] { int.MinValue, -1, 1000, int.MaxValue })
     Envir.Main.CharacterList.Remove(p.Info);
 }
 
+foreach (ushort requested in new ushort[] { 0, 2, 5, 7 })
+{
+    var p = Player();
+    p.Info.Inventory[0] = Item(33, 5);
+    p.DeleteItem(33, requested);
+    int removed = requested == 2 ? 2 : 5;
+    var reply = p.Packets.OfType<S.DeleteItem>().Single();
+    Check(reply.UniqueID == 33 && reply.Count == removed &&
+        (p.Info.Inventory[0]?.Count ?? 0) == 5 - removed, "Deletion reply differs from actual inventory change");
+}
+
+{
+    var p = Player();
+    var item = p.Info.Inventory[0] = Item(33, 5);
+    item.RentalInformation = new RentalInformation { BindingFlags = BindMode.DontTrade };
+    p.DeleteItem(33, 2);
+    p.DeleteItem(34, 2);
+    Check(p.Packets.OfType<S.DeleteItem>().Select(x => (x.UniqueID, (int)x.Count))
+        .SequenceEqual(new[] { (33UL, 0), (34UL, 0) }) && p.Info.Inventory[0] == item && item.Count == 5,
+        "Rejected deletion changed the stack or reported a nonzero change");
+}
+
 Console.WriteLine($"PASS: {checks} item security regression checks.");
 
 sealed class MergeCompleted : Exception { }

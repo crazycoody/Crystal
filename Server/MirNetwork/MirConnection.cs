@@ -1135,6 +1135,9 @@ namespace Server.MirNetwork
 
                 Player.StopGame(23);
 
+                // Hero slots belong to the character. The account warehouse
+                // and shared item definitions remain valid on this connection.
+                HeroStorageSent = false;
                 Stage = GameStage.Select;
                 Player = null;
 

@@ -1,5 +1,7 @@
-﻿using SlimDX;
+﻿#if !PORTABLE
+using SlimDX;
 using SlimDX.Direct3D9;
+#endif
 using System.IO.Compression;
 using Frame = Client.MirObjects.Frame;
 using Client.MirObjects;
@@ -9,7 +11,7 @@ namespace Client.MirGraphics
 {
     public static class Libraries
     {
-        public static bool Loaded;
+        public static volatile bool Loaded;
         public static int Count, Progress;
 
         public static readonly MLibrary
@@ -41,7 +43,12 @@ namespace Client.MirGraphics
             Dragon = new MLibrary(Settings.DataPath + "Dragon");
 
         //Map
-        public static readonly MLibrary[] MapLibs = new MLibrary[400];
+        public static readonly MLibrary[] MapLibs = new MLibrary[MapLibraryPaths.Count];
+
+        // Some imported maps retain unused or out-of-range layer IDs. A missing
+        // image must never change the collision bits or invalidate the whole map.
+        internal static MLibrary MapLibrary(int index) =>
+            (uint)index < MapLibs.Length ? MapLibs[index] ?? MLibrary.Missing : MLibrary.Missing;
 
         //Items
         public static readonly MLibrary
@@ -119,73 +126,9 @@ namespace Client.MirGraphics
             InitLibrary(ref TransformEffect, Settings.TransformEffectPath, "00");
             InitLibrary(ref TransformWeaponEffect, Settings.TransformWeaponEffectPath, "00");
 
-            #region Maplibs
-            //wemade mir2 (allowed from 0-99)
-            MapLibs[0] = new MLibrary(Settings.DataPath + "Map\\WemadeMir2\\Tiles");
-            MapLibs[1] = new MLibrary(Settings.DataPath + "Map\\WemadeMir2\\Smtiles");
-            MapLibs[2] = new MLibrary(Settings.DataPath + "Map\\WemadeMir2\\Objects");
-            for (int i = 2; i < 28; i++)
-            {
-                MapLibs[i + 1] = new MLibrary(Settings.DataPath + "Map\\WemadeMir2\\Objects" + i.ToString());
-            }
-            MapLibs[90] = new MLibrary(Settings.DataPath + "Map\\WemadeMir2\\Objects_32bit");
-
-            //shanda mir2 (allowed from 100-199)
-            MapLibs[100] = new MLibrary(Settings.DataPath + "Map\\ShandaMir2\\Tiles");
-            for (int i = 1; i < 10; i++)
-            {
-                MapLibs[100 + i] = new MLibrary(Settings.DataPath + "Map\\ShandaMir2\\Tiles" + (i + 1));
-            }
-            MapLibs[110] = new MLibrary(Settings.DataPath + "Map\\ShandaMir2\\SmTiles");
-            for (int i = 1; i < 10; i++)
-            {
-                MapLibs[110 + i] = new MLibrary(Settings.DataPath + "Map\\ShandaMir2\\SmTiles" + (i + 1));
-            }
-            MapLibs[120] = new MLibrary(Settings.DataPath + "Map\\ShandaMir2\\Objects");
-            for (int i = 1; i < 31; i++)
-            {
-                MapLibs[120 + i] = new MLibrary(Settings.DataPath + "Map\\ShandaMir2\\Objects" + (i + 1));
-            }
-            MapLibs[190] = new MLibrary(Settings.DataPath + "Map\\ShandaMir2\\AniTiles1");
-            //wemade mir3 (allowed from 200-299)
-            string[] Mapstate = { "", "wood\\", "sand\\", "snow\\", "forest\\"};
-            for (int i = 0; i < Mapstate.Length; i++)
-            {
-                MapLibs[200 +(i*15)] = new MLibrary(Settings.DataPath + "Map\\WemadeMir3\\" + Mapstate[i] + "Tilesc");
-                MapLibs[201 +(i*15)] = new MLibrary(Settings.DataPath + "Map\\WemadeMir3\\" + Mapstate[i] + "Tiles30c");
-                MapLibs[202 +(i*15)] = new MLibrary(Settings.DataPath + "Map\\WemadeMir3\\" + Mapstate[i] + "Tiles5c");
-                MapLibs[203 +(i*15)] = new MLibrary(Settings.DataPath + "Map\\WemadeMir3\\" + Mapstate[i] + "Smtilesc");
-                MapLibs[204 +(i*15)] = new MLibrary(Settings.DataPath + "Map\\WemadeMir3\\" + Mapstate[i] + "Housesc");
-                MapLibs[205 +(i*15)] = new MLibrary(Settings.DataPath + "Map\\WemadeMir3\\" + Mapstate[i] + "Cliffsc");
-                MapLibs[206 +(i*15)] = new MLibrary(Settings.DataPath + "Map\\WemadeMir3\\" + Mapstate[i] + "Dungeonsc");
-                MapLibs[207 +(i*15)] = new MLibrary(Settings.DataPath + "Map\\WemadeMir3\\" + Mapstate[i] + "Innersc");
-                MapLibs[208 +(i*15)] = new MLibrary(Settings.DataPath + "Map\\WemadeMir3\\" + Mapstate[i] + "Furnituresc");
-                MapLibs[209 +(i*15)] = new MLibrary(Settings.DataPath + "Map\\WemadeMir3\\" + Mapstate[i] + "Wallsc");
-                MapLibs[210 +(i*15)] = new MLibrary(Settings.DataPath + "Map\\WemadeMir3\\" + Mapstate[i] + "smObjectsc");
-                MapLibs[211 +(i*15)] = new MLibrary(Settings.DataPath + "Map\\WemadeMir3\\" + Mapstate[i] + "Animationsc");
-                MapLibs[212 +(i*15)] = new MLibrary(Settings.DataPath + "Map\\WemadeMir3\\" + Mapstate[i] + "Object1c");
-                MapLibs[213 + (i * 15)] = new MLibrary(Settings.DataPath + "Map\\WemadeMir3\\" + Mapstate[i] + "Object2c");
-            }
-            Mapstate = new string[] { "", "wood", "sand", "snow", "forest"};
-            //shanda mir3 (allowed from 300-399)
-            for (int i = 0; i < Mapstate.Length; i++)
-            {
-                MapLibs[300 + (i * 15)] = new MLibrary(Settings.DataPath + "Map\\ShandaMir3\\" + "Tilesc" + Mapstate[i]);
-                MapLibs[301 + (i * 15)] = new MLibrary(Settings.DataPath + "Map\\ShandaMir3\\" + "Tiles30c" + Mapstate[i]);
-                MapLibs[302 + (i * 15)] = new MLibrary(Settings.DataPath + "Map\\ShandaMir3\\" + "Tiles5c" + Mapstate[i]);
-                MapLibs[303 + (i * 15)] = new MLibrary(Settings.DataPath + "Map\\ShandaMir3\\" + "Smtilesc" + Mapstate[i]);
-                MapLibs[304 + (i * 15)] = new MLibrary(Settings.DataPath + "Map\\ShandaMir3\\" + "Housesc" + Mapstate[i]);
-                MapLibs[305 + (i * 15)] = new MLibrary(Settings.DataPath + "Map\\ShandaMir3\\" + "Cliffsc" + Mapstate[i]);
-                MapLibs[306 + (i * 15)] = new MLibrary(Settings.DataPath + "Map\\ShandaMir3\\" + "Dungeonsc" + Mapstate[i]);
-                MapLibs[307 + (i * 15)] = new MLibrary(Settings.DataPath + "Map\\ShandaMir3\\" + "Innersc" + Mapstate[i]);
-                MapLibs[308 + (i * 15)] = new MLibrary(Settings.DataPath + "Map\\ShandaMir3\\" + "Furnituresc" + Mapstate[i]);
-                MapLibs[309 + (i * 15)] = new MLibrary(Settings.DataPath + "Map\\ShandaMir3\\" + "Wallsc" + Mapstate[i]);
-                MapLibs[310 + (i * 15)] = new MLibrary(Settings.DataPath + "Map\\ShandaMir3\\" + "smObjectsc" + Mapstate[i]);
-                MapLibs[311 + (i * 15)] = new MLibrary(Settings.DataPath + "Map\\ShandaMir3\\" + "Animationsc" + Mapstate[i]);
-                MapLibs[312 + (i * 15)] = new MLibrary(Settings.DataPath + "Map\\ShandaMir3\\" + "Object1c" + Mapstate[i]);
-                MapLibs[313 + (i * 15)] = new MLibrary(Settings.DataPath + "Map\\ShandaMir3\\" + "Object2c" + Mapstate[i]);
-            }
-            #endregion
+            for (int i = 0; i < MapLibs.Length; i++)
+                if (MapLibraryPaths.Names[i] is string name)
+                    MapLibs[i] = new MLibrary(Settings.DataPath + name);
 
             LoadLibraries();
 
@@ -195,6 +138,48 @@ namespace Client.MirGraphics
 
         static void InitLibrary(ref MLibrary[] library, string path, string toStringValue, string suffix = "")
         {
+#if PORTABLE
+            // A mounted data pack can be read-only. Do not create placeholder folders.
+            path = path.Replace('\\', Path.DirectorySeparatorChar);
+            // Numeric sprite IDs come from the server, not from directory size.
+            // Reserve the protocol's range for directly indexed collections and
+            // share a single empty library across any holes in a partial pack.
+            int minCount = path switch
+            {
+                Settings.MonsterPath or Settings.NPCPath => ushort.MaxValue + 1,
+                Settings.GatePath => 15,
+                Settings.SiegePath => 5,
+                Settings.FlagPath => 100,
+                Settings.PetsPath => 16,
+                Settings.FishingPath or Settings.CHumEffectPath => 100,
+                _ => 1
+            };
+            var found = new Dictionary<ushort, string>();
+            string folder = Program.AssetPath(path);
+            if (Directory.Exists(folder))
+            {
+                foreach (string file in Directory.EnumerateFiles(folder))
+                {
+                    string name = Path.GetFileNameWithoutExtension(file);
+                    if (!Path.GetExtension(file).Equals(MLibrary.Extention, StringComparison.OrdinalIgnoreCase) ||
+                        !name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (ushort.TryParse(name.AsSpan(0, name.Length - suffix.Length), out ushort number))
+                    {
+                        found[number] = file;
+                        minCount = Math.Max(minCount, number + 1);
+                    }
+                }
+            }
+            library = new MLibrary[minCount];
+            Array.Fill(library, MLibrary.Missing);
+            foreach (var (number, file) in found)
+                library[number] = new MLibrary(file);
+            if (path == Settings.NPCPath)
+            {
+                for (int i = 0; i < 100; i++)
+                    if (library[1000 + i] == MLibrary.Missing) library[1000 + i] = Flags[i];
+            }
+#else
             if (!Directory.Exists(path))
             {
                 Directory.CreateDirectory(path);
@@ -212,6 +197,7 @@ namespace Client.MirGraphics
             {
                 library[i] = new MLibrary(path + i.ToString(toStringValue) + suffix);
             }
+#endif
         }
 
         static void LoadLibraries()
@@ -298,7 +284,7 @@ namespace Client.MirGraphics
             for (int i = 0; i < MapLibs.Length; i++)
             {
                 if (MapLibs[i] == null)
-                    MapLibs[i] = new MLibrary("");
+                    MapLibs[i] = MLibrary.Missing;
                 else
                     MapLibs[i].Initialize();
                 Progress++;
@@ -473,16 +459,18 @@ namespace Client.MirGraphics
 
     }
 
-    public sealed class MLibrary
+    public sealed partial class MLibrary
     {
         public const string Extention = ".Lib";
         public const int LibVersion = 3;
+        internal static readonly MLibrary Missing = new MLibrary("") { _initialized = true };
 
         private readonly string _fileName;
 
         private MImage[] _images;
         private FrameSet _frames;
         private int[] _indexList;
+#if !PORTABLE
         private int _count;
         private bool _initialized;
 
@@ -637,6 +625,7 @@ namespace Client.MirGraphics
             return mi.TrueSize;
         }
 
+#endif
         public void Draw(int index, int x, int y)
         {
             if (x >= Settings.ScreenWidth || y >= Settings.ScreenHeight)
@@ -689,17 +678,23 @@ namespace Client.MirGraphics
             mi.CleanTime = CMain.Time + Settings.CleanDelay;
         }
 
+        // The map scans extra rows for tall objects whose bases are below the viewport.
+        // Read the header first so an invisible layer neither decodes nor pins a texture.
+        private MImage VisibleImage(int index, ref Point point, bool offset, bool bottomAligned)
+        {
+            Size size = GetSize(index);
+            if (size.Width <= 0 || size.Height <= 0) return null;
+            if (bottomAligned) point.Y -= size.Height;
+            if (offset) point.Offset(_images[index].X, _images[index].Y);
+            if (point.X >= Settings.ScreenWidth || point.Y >= Settings.ScreenHeight ||
+                point.X <= -size.Width || point.Y <= -size.Height) return null;
+            return CheckImage(index) ? _images[index] : null;
+        }
+
         public void DrawBlend(int index, Point point, Color colour, bool offSet = false, float rate = 1)
         {
-            if (!CheckImage(index))
-                return;
-
-            MImage mi = _images[index];
-
-            if (offSet) point.Offset(mi.X, mi.Y);
-
-            if (point.X >= Settings.ScreenWidth || point.Y >= Settings.ScreenHeight || point.X + mi.Width < 0 || point.Y + mi.Height < 0)
-                return;
+            MImage mi = VisibleImage(index, ref point, offSet, false);
+            if (mi == null) return;
 
             bool oldBlend = DXManager.Blending;
             DXManager.SetBlend(true, rate);
@@ -782,6 +777,19 @@ namespace Client.MirGraphics
 
             MImage mi = _images[index];
 
+#if PORTABLE
+            // The WTL importer stores two independent origins relative to the
+            // same anchor. Let the canvas clip each layer to the render target.
+            Point mask = point;
+            if (offSet)
+            {
+                point.Offset(mi.X, mi.Y);
+                mask.Offset(mi.MaskX, mi.MaskY);
+            }
+            DXManager.Draw(mi.Image, null, new Vector3(point.X, point.Y, 0), colour);
+            if (mi.HasMask)
+                DXManager.Draw(mi.MaskImage, null, new Vector3(mask.X, mask.Y, 0), Tint);
+#else
             if (offSet) point.Offset(mi.X, mi.Y);
 
             if (point.X >= Settings.ScreenWidth || point.Y >= Settings.ScreenHeight || point.X + mi.Width < 0 || point.Y + mi.Height < 0)
@@ -793,6 +801,7 @@ namespace Client.MirGraphics
             {
                 DXManager.Draw(mi.MaskImage, new Rectangle(0, 0, mi.Width, mi.Height), new Vector3((float)point.X, (float)point.Y, 0.0F), Tint);
             }
+#endif
 
             mi.CleanTime = CMain.Time + Settings.CleanDelay;
         }
@@ -802,32 +811,18 @@ namespace Client.MirGraphics
             if (x >= Settings.ScreenWidth)
                 return;
 
-            if (!CheckImage(index))
-                return;
+            var point = new Point(x, y);
+            MImage mi = VisibleImage(index, ref point, false, true);
+            if (mi == null) return;
 
-            MImage mi = _images[index];
-            y -= mi.Height;
-            if (y >= Settings.ScreenHeight)
-                return;
-            if (x + mi.Width < 0 || y + mi.Height < 0)
-                return;
-
-            DXManager.Draw(mi.Image, new Rectangle(0, 0, mi.Width, mi.Height), new Vector3(x, y, 0.0F), Color.White);
+            DXManager.Draw(mi.Image, new Rectangle(0, 0, mi.Width, mi.Height), new Vector3(point.X, point.Y, 0.0F), Color.White);
 
             mi.CleanTime = CMain.Time + Settings.CleanDelay;
         }
         public void DrawUpBlend(int index, Point point)
         {
-            if (!CheckImage(index))
-                return;
-
-            MImage mi = _images[index];
-
-            point.Y -= mi.Height;
-
-
-            if (point.X >= Settings.ScreenWidth || point.Y >= Settings.ScreenHeight || point.X + mi.Width < 0 || point.Y + mi.Height < 0)
-                return;
+            MImage mi = VisibleImage(index, ref point, false, true);
+            if (mi == null) return;
 
             bool oldBlend = DXManager.Blending;
             DXManager.SetBlend(true, 1);
@@ -857,7 +852,7 @@ namespace Client.MirGraphics
         }
     }
 
-    public sealed class MImage
+    public sealed partial class MImage
     {
         public short Width, Height, X, Y, ShadowX, ShadowY;
         public byte Shadow;
@@ -893,7 +888,13 @@ namespace Client.MirGraphics
             HasMask = ((Shadow >> 7) == 1) ? true : false;
             if (HasMask)
             {
+#if PORTABLE
+                if (Length < 0 || Length > reader.BaseStream.Length - reader.BaseStream.Position)
+                    throw new InvalidDataException("Invalid image length.");
+                reader.BaseStream.Position += Length;
+#else
                 reader.ReadBytes(Length);
+#endif
                 MaskWidth = reader.ReadInt16();
                 MaskHeight = reader.ReadInt16();
                 MaskX = reader.ReadInt16();
@@ -902,6 +903,7 @@ namespace Client.MirGraphics
             }
         }
 
+#if !PORTABLE
         public unsafe void CreateTexture(BinaryReader reader)
         {
             int w = Width;// + (4 - Width % 4) % 4;
@@ -937,6 +939,7 @@ namespace Client.MirGraphics
             CleanTime = CMain.Time + Settings.CleanDelay;
         }
 
+#endif
         public unsafe void DisposeTexture()
         {
             DXManager.TextureList.Remove(this);

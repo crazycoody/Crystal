@@ -6,15 +6,23 @@ using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirObjects;
 using Client.MirSounds;
+#if !PORTABLE
 using SlimDX.Direct3D9;
+#endif
 using C = ClientPackets;
+#if !PORTABLE
 using Font = System.Drawing.Font;
+#endif
 
 namespace Client.MirScenes.Dialogs
 {
     public sealed class QuestListDialog : MirImageControl
     {
         private readonly MirButton _acceptButton, _finishButton;
+        internal MirButton AcceptButton => _acceptButton;
+        internal MirButton FinishButton => _finishButton;
+        internal MirButton PreviousButton { get; }
+        internal MirButton NextButton { get; }
         private MirLabel _availableQuestLabel;
 
         public List<ClientQuestProgress> Quests = new List<ClientQuestProgress>();
@@ -49,7 +57,7 @@ namespace Client.MirScenes.Dialogs
 
             #region QuestSelection
 
-            MirButton upQuestButton = new MirButton
+            PreviousButton = new MirButton
             {
                 Index = 951,
                 HoverIndex = 952,
@@ -59,7 +67,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(291, 35),
                 Sound = SoundList.ButtonA,
             };
-            upQuestButton.Click += (o, e) =>
+            PreviousButton.Click += (o, e) =>
             {
                 if (SelectedQuest != null)
                 {
@@ -74,7 +82,7 @@ namespace Client.MirScenes.Dialogs
                 RefreshInterface();
             };
 
-            MirButton downQuestButton = new MirButton
+            NextButton = new MirButton
             {
                 Index = 957,
                 HoverIndex = 958,
@@ -84,7 +92,7 @@ namespace Client.MirScenes.Dialogs
                 Location = new Point(291, 83),
                 Sound = SoundList.ButtonA,
             };
-            downQuestButton.Click += (o, e) =>
+            NextButton.Click += (o, e) =>
             {
                 if (SelectedQuest != null)
                 {
@@ -114,7 +122,7 @@ namespace Client.MirScenes.Dialogs
             };
             _acceptButton.Click += (o, e) =>
             {
-                if (Reward == null || SelectedQuest.Taken) return;
+                if (Reward == null || SelectedQuest == null || SelectedQuest.Taken) return;
 
                 Network.Enqueue(new C.AcceptQuest { NPCIndex = SelectedQuest.QuestInfo.NPCIndex, QuestIndex = SelectedQuest.QuestInfo.Index });
                 //Hide();
@@ -133,7 +141,7 @@ namespace Client.MirScenes.Dialogs
             };
             _finishButton.Click += (o, e) =>
             {
-                if (Reward == null || !SelectedQuest.Completed) return;
+                if (Reward == null || SelectedQuest == null || !SelectedQuest.Completed) return;
 
                 if (Reward.SelectedItemIndex < 0 && SelectedQuest.QuestInfo.RewardsSelectItem.Count > 0)
                 {
@@ -256,7 +264,13 @@ namespace Client.MirScenes.Dialogs
                 Sound = SoundList.ButtonA,
             };
             helpButton.Click += (o, e) => GameScene.Scene.HelpDialog.DisplayPage(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Quests));
-
+#if PORTABLE
+            if (!Library.HasImages)
+            {
+                TitleLabel.Visible = _availableQuestLabel.Visible = false;
+                QuestArt.Attach(this, closeButton, leaveButton, helpButton);
+            }
+#endif
         }
 
         public override void Show()
@@ -334,6 +348,7 @@ namespace Client.MirScenes.Dialogs
 
             if (StartIndex > maxIndex) StartIndex = maxIndex;
             if (StartIndex < 0) StartIndex = 0;
+            SelectedIndex = Math.Clamp(SelectedIndex, 0, Math.Max(0, Math.Min(Quests.Count, Rows.Length) - 1));
 
             for (int i = 0; i < Rows.Length; i++)
             {
@@ -348,6 +363,9 @@ namespace Client.MirScenes.Dialogs
                     Location = new Point(9, 36 + i * 19),
                     Parent = this,
                 };
+#if PORTABLE
+                if (!Library.HasImages) QuestArt.Row(Rows[i], i);
+#endif
                 Rows[i].Click += (o, e) =>
                 {
                     QuestRow row = (QuestRow) o;
@@ -424,6 +442,10 @@ namespace Client.MirScenes.Dialogs
 
                 if (SelectedQuest.Completed && Reward != null)
                     _finishButton.Visible = true;
+
+                int index = StartIndex + FindSelectedIndex();
+                PreviousButton.Enabled = index > 0;
+                NextButton.Enabled = index < Quests.Count - 1;
             }
         }
 
@@ -624,7 +646,13 @@ namespace Client.MirScenes.Dialogs
             //    Sound = SoundList.ButtonA,
             //};
             //helpButton.Click += (o, e) => GameScene.Scene.HelpDialog.DisplayPage("Quests");
-
+#if PORTABLE
+            if (!Library.HasImages)
+            {
+                TitleLabel.Visible = false;
+                QuestArt.Attach(this, _shareButton, _cancelButton, closeButton);
+            }
+#endif
         }
 
         public void DisplayQuestDetails(ClientQuestProgress quest)
@@ -646,6 +674,9 @@ namespace Client.MirScenes.Dialogs
 
         public List<string> ExpandedGroups = new List<string>();
 
+#if PORTABLE
+        internal JournalArt Journal;
+#endif
         private MirButton _closeButton;
         private MirLabel _takenQuestsLabel;
 
@@ -696,6 +727,13 @@ namespace Client.MirScenes.Dialogs
                 Sound = SoundList.ButtonA,
             };
             closeButton.Click += (o, e) => Hide();
+#if PORTABLE
+            if (!Library.HasImages || !Libraries.Title.HasImages)
+            {
+                TitleLabel.Visible = _takenQuestsLabel.Visible = false;
+                Journal = new JournalArt(this, _closeButton, closeButton);
+            }
+#endif
 
         }
 
@@ -703,7 +741,8 @@ namespace Client.MirScenes.Dialogs
         {
             ClearLog();
 
-            Quests = GameScene.User.CurrentQuests;
+            // The diary is a view. Disposing it must never clear the player's list.
+            Quests = GameScene.User.CurrentQuests.ToList();
 
             _takenQuestsLabel.Text = GameLanguage.ClientTextMap.GetLocalization((ClientTextKeys.TakenQuestsList), Quests.Count, Globals.MaxConcurrentQuests);
 
@@ -740,6 +779,9 @@ namespace Client.MirScenes.Dialogs
                         else
                             ExpandedGroups.Remove(task.Group);
                     }
+#if PORTABLE
+                    Journal?.Layout();
+#endif
                 };
                 groupQuest.SelectedQuestChanged += (o, e) =>
                 {
@@ -759,6 +801,9 @@ namespace Client.MirScenes.Dialogs
 
                 TaskGroups.Add(groupQuest);
             }
+#if PORTABLE
+            Journal?.Bind();
+#endif
         }
 
         public void ClearLog()
@@ -807,6 +852,10 @@ namespace Client.MirScenes.Dialogs
             Movable = true;
             Location = new Point(0, 100);
             Sort = false;
+#if PORTABLE
+            if (!Libraries.Prguse.HasImages)
+                JournalArt.AttachTracker(this);
+#endif
         }
 
         public void DisplayQuests()
@@ -814,9 +863,8 @@ namespace Client.MirScenes.Dialogs
             foreach (MirLabel label in TaskLines)
                 label.Dispose();
 
+            TaskLines.Clear();
             List<ClientQuestProgress> questsToTrack = new List<ClientQuestProgress>();
-
-            questsToTrack.Clear();
 
             questsToTrack.AddRange(from quest in MapObject.User.CurrentQuests from id in TrackedQuestsIds.Where(id => quest.Id == id) select quest);
 
@@ -871,7 +919,10 @@ namespace Client.MirScenes.Dialogs
                 y += 30;
             }
 
-            //Size = new Size(150, 20 + y + 30);
+#if PORTABLE
+            if (!Libraries.Prguse.HasImages)
+                JournalArt.PositionTracker(this);
+#endif
 
             Show();
         }
@@ -981,7 +1032,11 @@ namespace Client.MirScenes.Dialogs
             IconImage.Index = 961 + (int)Quest.Icon + iconTypeOffset;
             IconImage.Visible = true;
 
+#if PORTABLE
+            NameLabel.Text = JevText.Translate(Quest.QuestInfo.Name);
+#else
             NameLabel.Text = Quest.QuestInfo.Name;
+#endif
             RequirementLabel.Text = Quest.QuestInfo.MinLevelNeeded > 0 ? "Lv " + Quest.QuestInfo.MinLevelNeeded : "";
 
             SelectedImage.Visible = Selected;
@@ -1002,6 +1057,9 @@ namespace Client.MirScenes.Dialogs
     }
     public sealed class QuestMessage : MirControl
     {
+#if PORTABLE
+        private QuestText _layout;
+#endif
         public ClientQuestProgress Quest;
         public MirButton ScrollUpButton, ScrollDownButton, PositionBar;
 
@@ -1065,6 +1123,9 @@ namespace Client.MirScenes.Dialogs
 
         private void QuestMessage_AfterDraw(object sender, EventArgs e)
         {
+#if PORTABLE
+            if (_layout != null) return;
+#endif
             if (Quest == null || CurrentLines.Count < 1) return;
 
             int adjust = 0;
@@ -1105,12 +1166,8 @@ namespace Client.MirScenes.Dialogs
             if (y >= PosMaxY) y = PosMaxY;
             if (y <= PosMinY) y = PosMinY;
 
-            int location = y - PosMinY;
-            int interval = (PosMaxY - PosMinY) / (CurrentLines.Count - LineCount);
-
-            double yPoint = (double)location / interval;
-
-            TopLine = Convert.ToInt16(Math.Floor(yPoint));
+            if (PosMaxY <= PosMinY || CurrentLines.Count <= LineCount) return;
+            TopLine = (int)Math.Round((double)(y - PosMinY) * (CurrentLines.Count - LineCount) / (PosMaxY - PosMinY));
 
             PositionBar.Location = new Point(x, y);
 
@@ -1127,10 +1184,10 @@ namespace Client.MirScenes.Dialogs
 
             PositionBar.Visible = true;
 
-            int interval = (PosMaxY - PosMinY) / (CurrentLines.Count - LineCount);
+            double interval = (double)(PosMaxY - PosMinY) / (CurrentLines.Count - LineCount);
 
             int x = PosX;
-            int y = PosMinY + (TopLine * interval);
+            int y = PosMinY + (int)Math.Round(TopLine * interval);
 
             if (y >= PosMaxY) y = PosMaxY;
             if (y <= PosMinY) y = PosMinY;
@@ -1165,6 +1222,10 @@ namespace Client.MirScenes.Dialogs
                 AdjustDescription();
             }
 
+#if PORTABLE
+            if (!Libraries.Prguse.HasImages)
+                _layout = new QuestText(this, TaskTitle, ProgressTitle, ReturnTitle, TimeLimitTitle);
+#endif
             NewText(CurrentLines);
         }
 
@@ -1221,11 +1282,19 @@ namespace Client.MirScenes.Dialogs
                 UpdatePositionBar();
             }
 
+#if PORTABLE
+            if (_layout != null)
+            {
+                _layout.Display();
+                return;
+            }
+#endif
             foreach (MirLabel t in _textButtons.Where(t => t != null))
                 t.Dispose();
 
             foreach (MirLabel t in _textLabel.Where(t => t != null))
-                t.Text = "";
+                t.Dispose();
+            Array.Clear(_textLabel);
 
             _textButtons.Clear();
 
@@ -1402,8 +1471,9 @@ namespace Client.MirScenes.Dialogs
         public int SelectedItemIndex = -1;
         public ItemInfo SelectedItem = null;
 
-        public static QuestCell[] FixedItems = new QuestCell[5];
-        public static QuestCell[] SelectItems = new QuestCell[5];
+        // The quest log and NPC dialogs may be open at the same time.
+        public readonly QuestCell[] FixedItems = new QuestCell[5];
+        public readonly QuestCell[] SelectItems = new QuestCell[5];
 
         public QuestRewards()
         {
@@ -1443,6 +1513,13 @@ namespace Client.MirScenes.Dialogs
         {
 
             if (Quest == null) return;
+#if PORTABLE
+            if (!Libraries.Prguse.HasImages)
+            {
+                QuestArt.Rewards(this);
+                return;
+            }
+#endif
 
             ClientQuestInfo quest = Quest.QuestInfo;
 
@@ -1484,6 +1561,8 @@ namespace Client.MirScenes.Dialogs
                 item.Dispose();
             }
 
+            Array.Clear(SelectItems);
+            Array.Clear(FixedItems);
             SelectedItemIndex = -1;
             SelectedItem = null;
         }
@@ -1583,6 +1662,25 @@ namespace Client.MirScenes.Dialogs
                     };
                 }
             }
+#if PORTABLE
+            if (!Libraries.Prguse.HasImages)
+            {
+                _goldLabel.Visible = _expLabel.Visible = _creditLabel.Visible = false;
+                for (int i = 0; i < FixedItems.Length; i++)
+                {
+                    if (FixedItems[i] is { } fixedCell)
+                    {
+                        fixedCell.Location = new Point(75 + 51 * i, 29);
+                        fixedCell.Size = new Size(43, 39);
+                    }
+                    if (SelectItems[i] is { } selectable)
+                    {
+                        selectable.Location = new Point(75 + 51 * i, 73);
+                        selectable.Size = new Size(43, 39);
+                    }
+                }
+            }
+#endif
         }
 
         public List<QuestItemReward> FilterRewards(List<QuestItemReward> rewardItems)
@@ -1680,6 +1778,13 @@ namespace Client.MirScenes.Dialogs
         protected internal override void DrawControl()
         {
             if (Item == null) return;
+#if PORTABLE
+            if (!Libraries.Prguse.HasImages)
+            {
+                QuestArt.RewardCell(this);
+                return;
+            }
+#endif
 
             Size size = Libraries.Items.GetTrueSize(Item.Image);
             Point offSet = new Point((40 - size.Width) / 2, (32 - size.Height) / 2);
@@ -1748,6 +1853,11 @@ namespace Client.MirScenes.Dialogs
         public bool Expanded = true;
         public int SizeY = 15;
 
+#if PORTABLE
+        internal MirButton ExpandButton => _expandButton;
+        internal MirLabel GroupLabel => _groupLabel;
+        internal IReadOnlyList<QuestSingleQuestItem> Entries => _tasks;
+#endif
         private readonly MirButton _expandButton;
         private readonly MirLabel _groupLabel;
         private readonly List<QuestSingleQuestItem> _tasks = new List<QuestSingleQuestItem>();
@@ -1872,6 +1982,10 @@ namespace Client.MirScenes.Dialogs
     }
     public sealed class QuestSingleQuestItem : MirControl
     {
+#if PORTABLE
+        internal MirLabel EntryButton => _questLabel;
+        internal MirLabel StateLabel => _stateLabel;
+#endif
         private MirLabel _questLabel, _stateLabel;
         private readonly MirImageControl _selectedImage;
 

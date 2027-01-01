@@ -30,6 +30,10 @@ Crystal has become the foundation for most private Legend of Mir 2 servers world
 
 ---
 
+## Windows and macOS client
+
+[Build the original Client for both platforms](Client/Platform/README.md) · [本机服与 Jev 数据](Tests/MacWorld/README.md)
+
 ## 🔗 Quick Links
 
 ### LOMCN Community

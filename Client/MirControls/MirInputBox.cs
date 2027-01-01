@@ -66,7 +66,7 @@ namespace Client.MirControls
         {
             if (e.KeyChar == (char)Keys.Enter)
             {
-                if (OKButton != null && !OKButton.IsDisposed)
+                if (OKButton is { IsDisposed: false, Visible: true, Enabled: true })
                     OKButton.InvokeMouseClick(EventArgs.Empty);
                 e.Handled = true;
             }
@@ -103,7 +103,7 @@ namespace Client.MirControls
             }
             else if (e.KeyChar == (char)Keys.Enter)
             {
-                if (OKButton != null && !OKButton.IsDisposed)
+                if (OKButton is { IsDisposed: false, Visible: true, Enabled: true })
                     OKButton.InvokeMouseClick(EventArgs.Empty);
 
             }
@@ -115,15 +115,12 @@ namespace Client.MirControls
             if (Parent != null) return;
 
             Parent = MirScene.ActiveScene;
-
+#if PORTABLE
+            ModalArt.Attach(this);
+#endif
             Highlight();
 
-            for (int i = 0; i < Program.Form.Controls.Count; i++)
-            {
-                TextBox T = Program.Form.Controls[i] as TextBox;
-                if (T != null && T.Tag != null && T.Tag != null)
-                    ((MirTextBox)T.Tag).DialogChanged();
-            }
+            ModalEditors.Refresh();
         }
 
 
@@ -135,12 +132,7 @@ namespace Client.MirControls
 
             if (!disposing) return;
 
-            for (int i = 0; i < Program.Form.Controls.Count; i++)
-            {
-                TextBox T = (TextBox)Program.Form.Controls[i];
-                if (T != null && T.Tag != null && T.Tag != null)
-                    ((MirTextBox)T.Tag).DialogChanged();
-            }
+            ModalEditors.Refresh();
         }
 
         #endregion

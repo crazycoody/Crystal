@@ -1,4 +1,6 @@
-﻿using SlimDX;
+﻿#if !PORTABLE
+using SlimDX;
+#endif
 using System;
 using System.Collections.Generic;
 using System.Linq;

@@ -7,6 +7,7 @@ namespace Client.MirObjects
     public class Effect
     {
         public MLibrary Library;
+        internal SkillAccent Accent;
 
         public int BaseIndex, Count, Duration;
         public long Start;
@@ -78,6 +79,9 @@ namespace Client.MirObjects
                     Played(this, EventArgs.Empty);
             }
 
+            // Animate procedural layers between sprite frames without advancing
+            // the frame counter or changing the missile completion callback.
+            Accent?.Refresh(this);
             if (CMain.Time <= NextFrame) return;
 
             if (Owner != null && Owner.SkipFrames) CurrentFrame++;
@@ -127,9 +131,10 @@ namespace Client.MirObjects
 
 
             if (Blend)
-                Library.DrawBlend(BaseIndex + CurrentFrame, DrawLocation, Color.White, true, Rate);
+                Library?.DrawBlend(BaseIndex + CurrentFrame, DrawLocation, Color.White, true, Rate);
             else
-                Library.Draw(BaseIndex + CurrentFrame, DrawLocation, Color.White, true);
+                Library?.Draw(BaseIndex + CurrentFrame, DrawLocation, Color.White, true);
+            Accent?.Draw(this);
         }
 
         public void Clear()
@@ -214,6 +219,7 @@ namespace Client.MirObjects
                 Library.Draw(index, DrawLocation, Color.White, true);
             else
                 Library.DrawBlend(index, DrawLocation, Color.White, true, Rate);
+            Accent?.Draw(this);
         }
 
     }

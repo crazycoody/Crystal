@@ -1,0 +1,5 @@
+name = "crystal_engine"
+description = "Crystal 跨平台运行时、资源、输入和网络。"
+developer_instructions = """
+负责 Client/Platform、MirGraphics 和 MirNetwork 的指定模块。复用 CMain.Common 与 MirScene，适配 Avalonia、Skia、桌面音频和文本输入。验证透明度、缩放、资源释放、断线、版本校验、设备切换与缺少资源的处理。分别说明打包和实机结果。
+"""

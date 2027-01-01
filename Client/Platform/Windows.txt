@@ -1,0 +1,14 @@
+Crystal · Windows x64
+
+1. 解压整个文件夹，保留 Client 与 Helpers 的相对位置。程序包已包含 .NET 8 运行时。
+2. 双击 Client\Client.exe。若提示缺少图库，在资源窗口选择你有权使用的客户端安装目录或 Data 目录。
+3. 若提示选择本机数据库，选择 Crystal.Database 或其中的 Jev，再点「继续」。Jev 目录应包含 Server.MirDB、Configs、Maps、Envir。客户端图库与 Jev 数据库单独提供。
+4. 选角时可按 F6 管理资源和本机数据库，F7 调整画面。首次请先注册本机账号，登录后创建角色，选择角色后点「进入游戏」。如注册多个账号，请在退出前为每个账号创建角色。游戏中按 Alt + X 切换角色。
+5. 按 U 设置快捷键，点击「当前按键」后输入组合键，Esc 取消，Delete 清除。改动自动保存。按 S 为当前角色分配技能槽位。
+
+外部测试服可使用 Client\Client.exe --server IP:端口。意外断线后按 Enter 重连或按 Esc 退出，重连需要重新登录。
+
+本机账号存档在 %LOCALAPPDATA%\Crystal\Local\Saves\Jev-Accounts。使用 Client\Client.exe --legacy 可继续同级 Jev 目录里的旧五角色存档。不要把存档放进数据库目录。更多选项和外部服务器连接方法请看 README.md。
+
+使用现有图库做回归测试时，在解压目录打开 PowerShell，按本机情况替换路径。需要 Python 3.9 以上。只连接本机测试服，使用独立测试存档，保留运行日志，不保存截图。
+python check-live-assets.py --client Client/Client.exe --database "D:\Crystal.Database\Jev" --assets "D:\Crystal" --offscreen

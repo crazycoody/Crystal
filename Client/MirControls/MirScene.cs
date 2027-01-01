@@ -1,18 +1,55 @@
 ﻿using Client.MirGraphics;
 using Client.MirNetwork;
 using Client.MirScenes;
+#if !PORTABLE
 using SlimDX.Direct3D9;
+#endif
 using S = ServerPackets;
 
 namespace Client.MirControls
 {
     public abstract class MirScene : MirControl
     {
+#if PORTABLE
+        private static MirScene _activeScene = new LoginScene();
+        public static MirScene ActiveScene
+        {
+            get => _activeScene;
+            set
+            {
+                if (_activeScene == value) return;
+                _activeScene?.ResetClicks();
+                _activeScene = value;
+            }
+        }
+
+        private MirControl _pressedControl, _clickedControl;
+        private MouseButtons _pressedButton, _buttons;
+        private long _lastClickTime;
+
+        private void ResetClicks()
+        {
+            if (_pressedControl != null && ActiveControl == _pressedControl)
+            {
+                _pressedControl.Moving = false;
+                ActiveControl = null;
+            }
+            _pressedControl = _clickedControl = null;
+            _pressedButton = _buttons = MouseButtons.None;
+        }
+
+        private bool Owns(MirControl control)
+        {
+            while (control.Parent != null) control = control.Parent;
+            return control == this;
+        }
+#else
         public static MirScene ActiveScene = new LoginScene();
 
         private static MouseButtons _buttons;
         private static long _lastClickTime;
         private static MirControl _clickedControl;
+#endif
 
         protected MirScene()
         {
@@ -79,6 +116,13 @@ namespace Client.MirControls
             if (!Enabled)
                 return;
 
+#if PORTABLE
+            if (ActiveScene != this || e.Button == MouseButtons.None) return;
+            var target = MouseControl ?? this;
+            if (target.IsDisposed || !Owns(target) || !target.Enabled || !target.Visible) return;
+            _pressedControl = target;
+            _pressedButton = e.Button;
+#endif
             if (MouseControl != null && MouseControl != this)
                 MouseControl.OnMouseDown(e);
             else
@@ -86,12 +130,26 @@ namespace Client.MirControls
         }
         public override void OnMouseUp(MouseEventArgs e)
         {
+#if PORTABLE
+            if (_pressedControl == null || _pressedButton != e.Button) return;
+            var target = _pressedControl;
+            if (target.IsDisposed || !target.Enabled || !target.Visible || !Owns(target))
+            {
+                ResetClicks();
+                return;
+            }
+            _pressedControl = null;
+            _pressedButton = MouseButtons.None;
+            if (target == this) base.OnMouseUp(e);
+            else target.OnMouseUp(e);
+#else
             if (!Enabled)
                 return;
             if (MouseControl != null && MouseControl != this)
                 MouseControl.OnMouseUp(e);
             else
                 base.OnMouseUp(e);
+#endif
         }
         public override void OnMouseMove(MouseEventArgs e)
         {
@@ -114,6 +172,42 @@ namespace Client.MirControls
                 base.OnMouseWheel(e);
         }
 
+#if PORTABLE
+        // The desktop host dispatches Click before MouseUp. A rejected release
+        // cannot become a click on the scene or on a newly opened control.
+        public override void OnMouseClick(MouseEventArgs e)
+        {
+            if (ActiveScene != this || _pressedButton != e.Button || _pressedControl == null) return;
+            var target = _pressedControl;
+            if (target != ActiveControl || target.IsDisposed || !target.Enabled ||
+                !Owns(target) || !target.IsMouseOver(e.Location))
+            {
+                _clickedControl = null;
+                return;
+            }
+
+            long elapsed = CMain.Time - _lastClickTime;
+            if (_clickedControl == target && _buttons == e.Button &&
+                elapsed >= 0 && elapsed <= SystemInformation.DoubleClickTime)
+            {
+                _clickedControl = null;
+                if (target == this) base.OnMouseDoubleClick(e);
+                else target.OnMouseDoubleClick(e);
+                return;
+            }
+
+            // Record this control before invoking handlers that may dispose it
+            // or switch scenes. A fast A, B, B sequence must pair the two Bs.
+            _clickedControl = target;
+            _buttons = e.Button;
+            _lastClickTime = CMain.Time;
+            if (target == this) base.OnMouseClick(e);
+            else target.OnMouseClick(e);
+            if (target.IsDisposed) _clickedControl = null;
+        }
+
+        public override void OnMouseDoubleClick(MouseEventArgs e) => OnMouseClick(e);
+#else
         public override void OnMouseClick(MouseEventArgs e)
         {
             if (!Enabled)
@@ -163,6 +257,7 @@ namespace Client.MirControls
             }
         }
 
+#endif
         public override void Redraw()
         {
             TextureValid = false;
@@ -301,9 +396,13 @@ namespace Client.MirControls
 
             if (ActiveScene == this) ActiveScene = null;
 
+#if PORTABLE
+            ResetClicks();
+#else
             _buttons = 0;
             _lastClickTime = 0;
             _clickedControl = null;
+#endif
         }
 
         #endregion

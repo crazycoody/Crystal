@@ -63,7 +63,14 @@ namespace Client.MirScenes.Dialogs
 
             CloseButton.Click += (o, e) =>
             {
-                CMain.InputKeys.Save(CMain.InputKeys.Keylist);
+#if !PORTABLE
+                try { CMain.InputKeys.Save(CMain.InputKeys.Keylist); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    MirMessageBox.Show(ex.Message);
+                    return;
+                }
+#endif
                 Hide();
             };
 
@@ -82,12 +89,16 @@ namespace Client.MirScenes.Dialogs
 
             ScrollUpButton.Click += (o, e) =>
             {
+#if PORTABLE
+                ScrollTo(TopLine - 1);
+#else
                 if (TopLine <= 0) return;
 
                 TopLine--;
 
                 UpdateText();
                 UpdatePositionBar();
+#endif
             };
 
             ScrollDownButton = new MirButton
@@ -105,12 +116,16 @@ namespace Client.MirScenes.Dialogs
 
             ScrollDownButton.Click += (o, e) =>
             {
+#if PORTABLE
+                ScrollTo(TopLine + 1);
+#else
                 if (TopLine + LineCount >= CMain.InputKeys.Keylist.Count + CMain.InputKeys.Keylist.GroupBy(x => x.Group).Select(y => y.First()).Count()) return;
 
                 TopLine++;
 
                 UpdateText();
                 UpdatePositionBar();
+#endif
             };
 
             PositionBar = new MirButton
@@ -141,6 +156,13 @@ namespace Client.MirScenes.Dialogs
             };
             ResetButton.Click += (o, e) =>
             {
+#if PORTABLE
+                var defaults = CMain.InputKeys.DefaultKeylist.ToDictionary(item => item.function, Binding.Read);
+                var previous = CMain.InputKeys.Keylist.ToDictionary(item => item, Binding.Read);
+                foreach (var key in CMain.InputKeys.Keylist)
+                    defaults[key.function].Write(key);
+                SaveChanges(previous, null);
+#else
                 for (int i = 0; i < CMain.InputKeys.Keylist.Count; i++)
                 {
                     KeyBind bind = CMain.InputKeys.Keylist[i];
@@ -162,6 +184,7 @@ namespace Client.MirScenes.Dialogs
 
                 MirMessageBox messageBox = new MirMessageBox(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.KeyboardSettingsResetDefault), MirMessageBoxButtons.OK);
                 messageBox.Show();
+#endif
             };
 
             EnforceButton = new MirButton
@@ -195,26 +218,180 @@ namespace Client.MirScenes.Dialogs
                 Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AssignRuleStrict)
             };
 
+#if PORTABLE
+            // The same sequence drives the viewport and both ends of the scroll track.
+            foreach (var group in CMain.InputKeys.Keylist.OrderBy(key => key.Group).ThenBy(key => key.Description).GroupBy(key => key.Group))
+            {
+                lines.Add((group.Key, null));
+                foreach (var key in group) lines.Add((group.Key, key));
+            }
+            KeyboardArt.Attach(this);
+            MouseWheel += ScrollWheel;
+            foreach (var child in Controls) child.MouseWheel += ScrollWheel;
+            VisibleChanged += (_, _) =>
+            {
+                if (!Visible) CancelCapture();
+            };
+#endif
             UpdateText();
         }
+
+#if PORTABLE
+        private readonly List<(string Group, KeyBind Bind)> lines = new();
+        internal int MaxTopLine => Math.Max(0, lines.Count - LineCount);
+        internal int TotalLines => lines.Count;
+        internal string StatusText { get; private set; } = "";
+        internal bool StatusWarning { get; private set; }
+        private static bool Chinese => Settings.Language == "Chinese";
+
+        private void ScrollWheel(object sender, MouseEventArgs e)
+        {
+            if (e.Delta == 0) return;
+            int steps = e.Delta / SystemInformation.MouseWheelScrollDelta;
+            ScrollTo(TopLine - (steps == 0 ? Math.Sign(e.Delta) : 3 * steps));
+        }
+
+        private void ScrollTo(int top)
+        {
+            if (WaitingForBind != null) CancelCapture();
+            top = Math.Clamp(top, 0, MaxTopLine);
+            if (TopLine == top)
+            {
+                UpdatePositionBar();
+                return;
+            }
+            TopLine = top;
+            UpdateText();
+        }
+
+        internal void ToggleCapture(KeyBind key)
+        {
+            if (!Visible) return;
+            bool cancel = WaitingForBind == key;
+            CancelCapture();
+            if (cancel) return;
+            WaitingForBind = key;
+            StatusText = Chinese ? "按下新组合键     ·     Esc 取消     ·     Delete 清除绑定"
+                : "Press a new shortcut     ·     Esc to cancel     ·     Delete to unbind";
+            Redraw();
+        }
+
+        private void CancelCapture()
+        {
+            WaitingForBind = null;
+            StatusText = "";
+            StatusWarning = false;
+            Redraw();
+        }
+
+        // Restore in place on a failed write. Rows and gameplay controls refer to the same KeyBind objects.
+        private readonly record struct Binding(Keys Key, byte Alt, byte Ctrl, byte Shift, byte Tilde)
+        {
+            internal static Binding Read(KeyBind key) =>
+                new(key.Key, key.RequireAlt, key.RequireCtrl, key.RequireShift, key.RequireTilde);
+
+            internal void Write(KeyBind key)
+            {
+                key.Key = Key;
+                key.RequireAlt = Alt;
+                key.RequireCtrl = Ctrl;
+                key.RequireShift = Shift;
+                key.RequireTilde = Tilde;
+            }
+        }
+
+        private static bool Overlaps(KeyBind a, KeyBind b)
+        {
+            if (a.function == b.function || a.Key == Keys.None || a.Key != b.Key) return false;
+            // Tab intentionally picks up an item and shows loot labels.
+            if (a.Key == Keys.Tab && (a.function is KeybindOptions.Pickup or KeybindOptions.DropView)
+                && (b.function is KeybindOptions.Pickup or KeybindOptions.DropView)) return false;
+
+            static bool Compatible(byte x, byte y) => x == 2 || y == 2 || x == y;
+            return Compatible(a.RequireAlt, b.RequireAlt) && Compatible(a.RequireCtrl, b.RequireCtrl)
+                && Compatible(a.RequireShift, b.RequireShift) && Compatible(a.RequireTilde, b.RequireTilde);
+        }
+
+        internal static KeyBind FindConflict(KeyBind binding) =>
+            CMain.InputKeys.Keylist.FirstOrDefault(key => Overlaps(binding, key));
+
+        private void SaveChanges(Dictionary<KeyBind, Binding> previous, KeyBind changed)
+        {
+            CancelCapture();
+            try
+            {
+                CMain.InputKeys.Save(CMain.InputKeys.Keylist);
+            }
+            catch (Exception ex)
+            {
+                foreach (var pair in previous) pair.Value.Write(pair.Key);
+                Console.Error.WriteLine($"Cannot save keyboard settings: {ex.Message}");
+                StatusWarning = true;
+                StatusText = Chinese ? "保存失败，已恢复原设置。请检查目录写入权限。"
+                    : "Save failed. Previous bindings restored. Check folder permissions.";
+                UpdateText();
+                return;
+            }
+
+            if (changed == null) Settings.SkillMode = false;
+            SkillArt.RefreshBindings(GameScene.Scene);
+            if (changed == null)
+                StatusText = Chinese ? "已恢复并保存默认快捷键" : "Default shortcuts restored and saved";
+            else if (FindConflict(changed) is { } other)
+            {
+                StatusWarning = true;
+                StatusText = Chinese ? $"已保存，按键冲突。此组合也可能触发「{other.Description}」"
+                    : $"Saved. Shortcut conflict with {other.Description}";
+            }
+            else
+                StatusText = Chinese ? "快捷键已保存" : "Shortcut saved";
+            UpdateText();
+        }
+#endif
 
         private void EnforceButton_Click(object sender, EventArgs e)
         {
             Enforce = !Enforce;
 
+#if PORTABLE
+            CancelCapture();
+#else
             EnforceButtonChecked.Visible = Enforce;
 
             if (Enforce) EnforceButtonLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AssignRuleStrict);
             else EnforceButtonLabel.Text = GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AssignRuleRelaxed);
+#endif
         }
 
         public void UpdateText()
         {
+#if PORTABLE
+            bool hoveredRow = MouseControl != null &&
+                (Rows.Contains(MouseControl) || Rows.Contains(MouseControl.Parent));
+#endif
             foreach (MirControl t in Rows)
                 t.Dispose();
 
             Rows.Clear();
 
+#if PORTABLE
+            TopLine = Math.Clamp(TopLine, 0, MaxTopLine);
+            for (int i = TopLine; i < Math.Min(lines.Count, TopLine + LineCount); i++)
+            {
+                var (group, binding) = lines[i];
+                MirControl row = binding == null ? new KeybindHeadingRow(group) : new KeybindRow(binding.function);
+                row.Parent = this;
+                row.MouseWheel += ScrollWheel;
+                if (row is KeybindRow item) item.CurrentBindButton.MouseWheel += ScrollWheel;
+                KeyboardArt.Row(this, row, i - TopLine);
+                Rows.Add(row);
+            }
+            UpdatePositionBar();
+            // Disposal clears MouseControl. Retarget it even when the pointer is stationary
+            // so subsequent trackpad events and clicks still reach the newly visible rows.
+            if (hoveredRow && ActiveControl == null && IsMouseOver(CMain.MPoint))
+                OnMouseMove(new MouseEventArgs(MouseButtons.None, 0, CMain.MPoint.X, CMain.MPoint.Y, 0));
+#else
             var orderedList = CMain.InputKeys.Keylist.OrderBy(x => x.Group).ThenBy(x => x.Description).ToList();
 
             string currentGroup = "";
@@ -254,10 +431,18 @@ namespace Client.MirScenes.Dialogs
                     Size = new Size(460, 15)
                 });
             }
+#endif
         }
 
         private void UpdatePositionBar()
         {
+#if PORTABLE
+            PositionBar.Visible = MaxTopLine > 0;
+            ScrollUpButton.Enabled = TopLine > 0;
+            ScrollDownButton.Enabled = TopLine < MaxTopLine;
+            int offset = (int)Math.Round((PosMaxY - PosMinY) * (double)TopLine / Math.Max(1, MaxTopLine));
+            PositionBar.Location = new Point(PosX, PosMinY + offset);
+#else
             if (CMain.InputKeys.Keylist.Count <= LineCount)
             {
                 PositionBar.Visible = false;
@@ -276,10 +461,15 @@ namespace Client.MirScenes.Dialogs
 
 
             PositionBar.Location = new Point(x, y);
+#endif
         }
 
         private void PositionBar_OnMoving(object sender, MouseEventArgs e)
         {
+#if PORTABLE
+            int offset = Math.Clamp(PositionBar.Location.Y, PosMinY, PosMaxY) - PosMinY;
+            ScrollTo((int)Math.Round(offset * (double)MaxTopLine / Math.Max(1, PosMaxY - PosMinY)));
+#else
             int x = PosX;
             int y = PositionBar.Location.Y;
 
@@ -296,21 +486,35 @@ namespace Client.MirScenes.Dialogs
             PositionBar.Location = new Point(x, y);
 
             UpdateText();
+#endif
         }
 
         public void CheckNewInput(KeyEventArgs e)
         {
+#if PORTABLE
+            if (!Visible || WaitingForBind == null) return;
+            e.Handled = true;
+            if (e.KeyCode == Keys.Escape)
+            {
+                CancelCapture();
+                return;
+            }
+            if (e.KeyCode is Keys.LWin or Keys.RWin) return;
+            if ((e.KeyCode == Keys.Enter && e.Alt) || (e.KeyCode == Keys.Insert && e.Control))
+            {
+                CancelCapture();
+                StatusWarning = true;
+                StatusText = Chinese ? "此组合键已由系统或游戏保留，请选择其他按键。" : "Reserved shortcut. Choose a different key.";
+                return;
+            }
+#endif
             if (e.KeyCode == Keys.ControlKey || e.KeyCode == Keys.Menu || e.KeyCode == Keys.ShiftKey || e.KeyCode == Keys.Oem8 || e.KeyCode == Keys.None) return;
 
             KeyBind bind = CMain.InputKeys.Keylist.Single(x => x.function == WaitingForBind.function);
 
-            //if (CMain.Profile.InputKeys.Keylist.Any(x => x.Key == e.KeyCode && x.RequireAlt == (byte)(CMain.Alt ? 1 : 0) && x.RequireShift == (byte)(CMain.Shift ? 1 : 0) && x.RequireCtrl == (byte)(CMain.Ctrl ? 1 : 0) && x.RequireTilde == (byte)(CMain.Tilde ? 1 : 0)))
-            //{
-            //    GameScene.Scene.ChatDialog.ReceiveChat("Another shortcut with this key bind already exists.", ChatType.System);
-            //    WaitingForBind = null;
-            //    UpdateText();
-            //    return;
-            //}
+#if PORTABLE
+            var previous = new Dictionary<KeyBind, Binding> { [bind] = Binding.Read(bind) };
+#endif
 
             if (e.KeyCode == Keys.Delete)
             {
@@ -320,15 +524,24 @@ namespace Client.MirScenes.Dialogs
             else
             {
                 bind.Key = e.KeyCode;
+#if PORTABLE
+                bind.RequireAlt = (byte)(e.Alt || CMain.Alt ? 1 : Enforce ? 0 : 2);
+                bind.RequireShift = (byte)(e.Shift || CMain.Shift ? 1 : Enforce ? 0 : 2);
+                bind.RequireCtrl = (byte)(e.Control || CMain.Ctrl ? 1 : Enforce ? 0 : 2);
+#else
                 bind.RequireAlt = (byte)(CMain.Alt ? 1 : Enforce ? 0 : 2);
                 bind.RequireShift = (byte)(CMain.Shift ? 1 : Enforce ? 0 : 2);
                 bind.RequireCtrl = (byte)(CMain.Ctrl ? 1 : Enforce ? 0 : 2);
+#endif
                 bind.RequireTilde = (byte)(CMain.Tilde ? 1 : Enforce ? 0 : 2);
             }
 
-            //CMain.Profile.InputKeys.Save(WaitingForBind);
+#if PORTABLE
+            SaveChanges(previous, bind);
+#else
             WaitingForBind = null;
             UpdateText();
+#endif
         }
     }
 
@@ -378,6 +591,9 @@ namespace Client.MirScenes.Dialogs
             };
             CurrentBindButton.Click += (o, e) =>
             {
+#if PORTABLE
+                (Parent as KeyboardLayoutDialog)?.ToggleCapture(KeyBind);
+#else
                 if (GameScene.Scene.KeyboardLayoutDialog.WaitingForBind != null)
                 {
                     GameScene.Scene.KeyboardLayoutDialog.WaitingForBind = null;
@@ -391,6 +607,7 @@ namespace Client.MirScenes.Dialogs
                 ((MirButton)o).Index = 192;
                 ((MirButton)o).HoverIndex = 192;
                 ((MirButton)o).PressedIndex = 192;
+#endif
             };
 
         }

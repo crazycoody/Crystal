@@ -95,7 +95,11 @@ namespace Client.MirScenes.Dialogs
             CloseButton.Click += (o, e) => Hide();
 
             LoadImagePages();
-
+#if PORTABLE
+            if (!Library.HasImages || !Libraries.Title.HasImages || !Libraries.Prguse2.HasImages ||
+                Pages.Any(p => p.ImageID >= 0 && Libraries.Help.GetSize(p.ImageID).IsEmpty))
+                HelpArt.Attach(this, TitleLabel);
+#endif
             DisplayPage();
         }
 
@@ -163,7 +167,7 @@ namespace Client.MirScenes.Dialogs
 
             for (int i = 0; i < Pages.Count; i++)
             {
-                if (Pages[i].Title.ToLower() != pageName.ToLower()) continue;
+                if (!string.Equals(Pages[i].Title, pageName, StringComparison.OrdinalIgnoreCase)) continue;
 
                 DisplayPage(i);
                 break;
@@ -214,25 +218,25 @@ namespace Client.MirScenes.Dialogs
         {
             Shortcuts = new List<ShortcutInfo>
             {
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Exit), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ExitGame)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Logout), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.LogOut)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill1) + "-" + CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill8), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SkillButtons)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Inventory), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.InventoryWindowOpenClose)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Equipment), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.StatusWindowOpenClose)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Skills), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SkillWindowOpenClose)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Group), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GroupWindowOpenClose)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Trade), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.TradeWindowOpenClose)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Friends), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.FriendWindowOpenClose)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Minimap), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MinimapWindowOpenClose)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Guilds), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GuildWindowOpenClose)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.GameShop), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GameshopWindowOpenClose)),
+                new ShortcutInfo(KeybindOptions.Exit, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ExitGame)),
+                new ShortcutInfo(KeybindOptions.Logout, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.LogOut)),
+                new ShortcutInfo(KeybindOptions.Bar1Skill1, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SkillButtons)),
+                new ShortcutInfo(KeybindOptions.Inventory, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.InventoryWindowOpenClose)),
+                new ShortcutInfo(KeybindOptions.Equipment, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.StatusWindowOpenClose)),
+                new ShortcutInfo(KeybindOptions.Skills, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.SkillWindowOpenClose)),
+                new ShortcutInfo(KeybindOptions.Group, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GroupWindowOpenClose)),
+                new ShortcutInfo(KeybindOptions.Trade, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.TradeWindowOpenClose)),
+                new ShortcutInfo(KeybindOptions.Friends, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.FriendWindowOpenClose)),
+                new ShortcutInfo(KeybindOptions.Minimap, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MinimapWindowOpenClose)),
+                new ShortcutInfo(KeybindOptions.Guilds, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GuildWindowOpenClose)),
+                new ShortcutInfo(KeybindOptions.GameShop, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GameshopWindowOpenClose)),
                 //Shortcuts.Add(new ShortcutInfo("K", "Rental window (open / close)"));
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Relationship), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.EngagementWindowOpenClose)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Belt), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.BeltWindowOpenClose)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Options), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.OptionWindowOpenClose)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Help), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.HelpWindowOpenClose)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Mount), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MountDismountRide)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.TargetSpellLockOn), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.LockSpellOnTargetNotCursor))
+                new ShortcutInfo(KeybindOptions.Relationship, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.EngagementWindowOpenClose)),
+                new ShortcutInfo(KeybindOptions.Belt, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.BeltWindowOpenClose)),
+                new ShortcutInfo(KeybindOptions.Options, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.OptionWindowOpenClose)),
+                new ShortcutInfo(KeybindOptions.Help, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.HelpWindowOpenClose)),
+                new ShortcutInfo(KeybindOptions.Mount, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MountDismountRide)),
+                new ShortcutInfo(KeybindOptions.TargetSpellLockOn, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.LockSpellOnTargetNotCursor))
             };
 
             LoadKeyBinds();
@@ -244,26 +248,26 @@ namespace Client.MirScenes.Dialogs
         {
             Shortcuts = new List<ShortcutInfo>
             {
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.ChangePetmode), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.TogglePetAttackPet)),
+                new ShortcutInfo(KeybindOptions.ChangePetmode, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.TogglePetAttackPet)),
                 //Shortcuts.Add(new ShortcutInfo("Ctrl + F", "Change the font in the chat box"));
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.ChangeAttackmode), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.TogglePlayerAttackMode)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.AttackmodePeace), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PeaceModeAttackMonstersOnly)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.AttackmodeGroup), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GroupModeAttackExceptMembers)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.AttackmodeGuild), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GuildModeAttackExceptMembers)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.AttackmodeRedbrown), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GoodEvilModeAttackPKAndMonsters)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.AttackmodeAll), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AllAttackModeAllSubjects)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Bigmap), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ShowFieldMap)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Skillbar), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ShowSkillBar)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Autorun), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AutoRunOnOff)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Cameramode), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ShowHideInterface)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Pickup), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.HighlightPickupItems)),
+                new ShortcutInfo(KeybindOptions.ChangeAttackmode, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.TogglePlayerAttackMode)),
+                new ShortcutInfo(KeybindOptions.AttackmodePeace, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.PeaceModeAttackMonstersOnly)),
+                new ShortcutInfo(KeybindOptions.AttackmodeGroup, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GroupModeAttackExceptMembers)),
+                new ShortcutInfo(KeybindOptions.AttackmodeGuild, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GuildModeAttackExceptMembers)),
+                new ShortcutInfo(KeybindOptions.AttackmodeRedbrown, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.GoodEvilModeAttackPKAndMonsters)),
+                new ShortcutInfo(KeybindOptions.AttackmodeAll, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AllAttackModeAllSubjects)),
+                new ShortcutInfo(KeybindOptions.Bigmap, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ShowFieldMap)),
+                new ShortcutInfo(KeybindOptions.Skillbar, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ShowSkillBar)),
+                new ShortcutInfo(KeybindOptions.Autorun, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.AutoRunOnOff)),
+                new ShortcutInfo(KeybindOptions.Cameramode, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ShowHideInterface)),
+                new ShortcutInfo(KeybindOptions.Pickup, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.HighlightPickupItems)),
                 new ShortcutInfo(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.CtrlRightClick), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ShowOtherPlayersKits)),
                 //Shortcuts.Add(new ShortcutInfo("F12", "Chat macros"));
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Screenshot), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ScreenCapture)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Fishing), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.OpenCloseFishingWindow)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.Mentor), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MentorWindowOpenClose)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.CreaturePickup), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.CreaturePickupMultiMouseTarget)),
-                new ShortcutInfo(CMain.InputKeys.GetKey(KeybindOptions.CreatureAutoPickup), GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.CreaturePickupSingleMouseTarget))
+                new ShortcutInfo(KeybindOptions.Screenshot, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.ScreenCapture)),
+                new ShortcutInfo(KeybindOptions.Fishing, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.OpenCloseFishingWindow)),
+                new ShortcutInfo(KeybindOptions.Mentor, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.MentorWindowOpenClose)),
+                new ShortcutInfo(KeybindOptions.CreaturePickup, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.CreaturePickupMultiMouseTarget)),
+                new ShortcutInfo(KeybindOptions.CreatureAutoPickup, GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.CreaturePickupSingleMouseTarget))
             };
 
             LoadKeyBinds();
@@ -290,6 +294,20 @@ namespace Client.MirScenes.Dialogs
         public string Shortcut { get; set; }
         public string Information { get; set; }
 
+        internal KeybindOptions? Binding { get; }
+
+        internal ShortcutInfo(KeybindOptions binding, string info) : this(
+#if PORTABLE
+            HelpArt.Shortcut(binding), info)
+#else
+            binding == KeybindOptions.Bar1Skill1
+                ? CMain.InputKeys.GetKey(binding) + "-" + CMain.InputKeys.GetKey(KeybindOptions.Bar1Skill8)
+                : CMain.InputKeys.GetKey(binding), info)
+#endif
+        {
+            Binding = binding;
+        }
+
         public ShortcutInfo(string shortcut, string info)
         {
             Shortcut = shortcut.Replace("\n", " + ");
@@ -300,6 +318,23 @@ namespace Client.MirScenes.Dialogs
     public class ShortcutInfoPage : MirControl
     {
         protected List<ShortcutInfo> Shortcuts = new List<ShortcutInfo>();
+
+        internal IReadOnlyList<ShortcutInfo> Entries => Shortcuts;
+
+#if PORTABLE
+        private readonly List<MirLabel> _bindingLabels = new();
+
+        internal void RefreshBindings()
+        {
+            for (int i = 0; i < _bindingLabels.Count; i++)
+            {
+                if (Shortcuts[i].Binding is not KeybindOptions option) continue;
+                var label = _bindingLabels[i];
+                label.Hint = Shortcuts[i].Shortcut = HelpArt.Shortcut(option);
+                SkillArt.FitLabel(label,label.Hint,97,20);
+            }
+        }
+#endif
 
         public ShortcutInfoPage()
         {
@@ -338,7 +373,11 @@ namespace Client.MirScenes.Dialogs
             {
                 MirLabel shortcutLabel = new MirLabel
                 {
+#if PORTABLE
+                    Text = Shortcuts[i].Binding.HasValue ? "" : Shortcuts[i].Shortcut,
+#else
                     Text = Shortcuts[i].Shortcut,
+#endif
                     ForeColour = Color.Yellow,
                     DrawFormat = TextFormatFlags.VerticalCenter,
                     Font = new Font(Settings.FontName, 9F),
@@ -347,6 +386,9 @@ namespace Client.MirScenes.Dialogs
                     Location = new Point(18, 107 + (20 * i)),
                     Size = new Size(95, 23),
                 };
+#if PORTABLE
+                _bindingLabels.Add(shortcutLabel);
+#endif
 
                 MirLabel informationLabel = new MirLabel
                 {
@@ -359,7 +401,10 @@ namespace Client.MirScenes.Dialogs
                     Location = new Point(119, 107 + (20 * i)),
                     Size = new Size(400, 23),
                 };
-            }  
+            }
+#if PORTABLE
+            RefreshBindings();
+#endif
         }
     }
 

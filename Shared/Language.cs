@@ -4140,11 +4140,15 @@ public static class GameLanguage
         WriteIndented = true
     };
 
-    public static void LoadClientLanguage(string languageJsonPath)
+    public static void LoadClientLanguage(string languageJsonPath) =>
+        LoadClientLanguage(languageJsonPath, updateFile: true);
+
+    // Bundled translations are signed resources. Merge defaults in memory only.
+    public static void LoadClientLanguage(string languageJsonPath, bool updateFile)
     {
         if (!File.Exists(languageJsonPath))
         {
-            SaveClientLanguage(languageJsonPath);
+            if (updateFile) SaveClientLanguage(languageJsonPath);
             return;
         }
 
@@ -4167,7 +4171,7 @@ public static class GameLanguage
                 }
             }
 
-            if (language.Text.Count + language.Enum.Count != ClientTextMap.Text.Count + ClientTextMap.Enum.Count)
+            if (updateFile && language.Text.Count + language.Enum.Count != ClientTextMap.Text.Count + ClientTextMap.Enum.Count)
             {
                 SaveClientLanguage(languageJsonPath);
             }
