@@ -2624,6 +2624,9 @@ namespace Client.MirScenes
             }
 
             User.RefreshStats();
+            if (p.GridFrom is MirGridType.HeroInventory or MirGridType.HeroEquipment ||
+                p.GridTo is MirGridType.HeroInventory or MirGridType.HeroEquipment)
+                Hero?.RefreshStats();
         }
         private void RemoveItem(S.RemoveItem p)
         {
