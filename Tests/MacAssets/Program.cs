@@ -191,6 +191,25 @@ Check(Pixel(10, 12) == SKColors.Red && Pixel(11, 12).Alpha == 0, "Sprite croppin
 DXManager.SetBlend(true);
 DXManager.Draw(DXManager.RadarTexture, null, pos, Color.Blue);
 Check(Pixel(10, 12) == SKColors.Magenta, "Additive light");
+foreach (bool enabled in new[] { true, false })
+foreach (bool bottom in new[] { false, true })
+{
+    Clear();
+    DXManager.SetBlend(enabled, .75f, BlendMode.INVLIGHT);
+    DXManager.Draw(DXManager.RadarTexture, null, pos, Color.Red);
+    var reference = Pixel(10, 12);
+    if (bottom) monster.DrawUpBlend(7, new Point(50, 72));
+    else monster.DrawBlend(7, new Point(50, 42), Color.White, rate: .5f);
+    Check(Pixel(50, 42).Alpha > 0, "Nested library sprite was not drawn.");
+    DXManager.Draw(DXManager.RadarTexture, null, pos + new Vector3(10, 0, 0), Color.Red);
+    Check(Pixel(20, 12) == reference && DXManager.Blending == enabled &&
+          DXManager.BlendingRate == .75f && DXManager.BlendingMode == BlendMode.INVLIGHT,
+          $"Library draw lost outer blend state (enabled={enabled}, bottom={bottom}).");
+    monster.DrawUpBlend(7, new Point(-100, 30));
+    monster.DrawBlend(-1, Point.Empty, Color.White);
+    Check(DXManager.Blending == enabled && DXManager.BlendingRate == .75f &&
+          DXManager.BlendingMode == BlendMode.INVLIGHT, "Culled frame changed the blend state.");
+}
 DXManager.SetBlend(false);
 DXManager.SetGrayscale(true);
 DXManager.Draw(DXManager.RadarTexture, null, pos, Color.Red);

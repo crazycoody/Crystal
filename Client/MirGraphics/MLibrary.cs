@@ -691,17 +691,30 @@ namespace Client.MirGraphics
             return CheckImage(index) ? _images[index] : null;
         }
 
+        private static void DrawBlendedFrame(MImage image, Point point, Color colour, float rate)
+        {
+            // A sprite may be nested inside a highlight with its own blend mode and strength.
+            bool enabled = DXManager.Blending;
+            float strength = DXManager.BlendingRate;
+            var mode = DXManager.BlendingMode;
+            try
+            {
+                DXManager.SetBlend(true, rate);
+                DXManager.Draw(image.Image, new Rectangle(0, 0, image.Width, image.Height),
+                    new Vector3(point.X, point.Y, 0), colour);
+            }
+            finally
+            {
+                DXManager.SetBlend(enabled, strength, mode);
+            }
+        }
+
         public void DrawBlend(int index, Point point, Color colour, bool offSet = false, float rate = 1)
         {
             MImage mi = VisibleImage(index, ref point, offSet, false);
             if (mi == null) return;
 
-            bool oldBlend = DXManager.Blending;
-            DXManager.SetBlend(true, rate);
-
-            DXManager.Draw(mi.Image, new Rectangle(0, 0, mi.Width, mi.Height), new Vector3((float)point.X, (float)point.Y, 0.0F), colour);
-
-            DXManager.SetBlend(oldBlend);
+            DrawBlendedFrame(mi, point, colour, rate);
             mi.CleanTime = CMain.Time + Settings.CleanDelay;
         }
         public void Draw(int index, Rectangle section, Point point, Color colour, bool offSet)
@@ -824,12 +837,7 @@ namespace Client.MirGraphics
             MImage mi = VisibleImage(index, ref point, false, true);
             if (mi == null) return;
 
-            bool oldBlend = DXManager.Blending;
-            DXManager.SetBlend(true, 1);
-
-            DXManager.Draw(mi.Image, new Rectangle(0, 0, mi.Width, mi.Height), new Vector3((float)point.X, (float)point.Y, 0.0F), Color.White);
-
-            DXManager.SetBlend(oldBlend);
+            DrawBlendedFrame(mi, point, Color.White, 1);
             mi.CleanTime = CMain.Time + Settings.CleanDelay;
         }
 

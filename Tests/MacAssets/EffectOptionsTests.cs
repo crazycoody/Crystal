@@ -26,7 +26,7 @@ internal static class EffectOptionsTests
             DXManager.SetBlend(true, .75f, BlendMode.INVLIGHT);
             var actor = new PlayerObject { DrawLocation = new Point(72, 80), Direction = MirDirection.Right };
             // The temporary two-frame library in Program.cs has populated indices 7 and 8.
-            var original = new Effect(Libraries.Monsters[13], 7, 2, 400, actor) { Blend = false };
+            var original = new Effect(Libraries.Monsters[13], 7, 2, 400, actor);
             var sweep = new BladeSweep(actor);
             actor.Effects.Add(original);
             actor.Effects.Add(sweep);
