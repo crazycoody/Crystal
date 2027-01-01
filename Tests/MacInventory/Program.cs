@@ -248,6 +248,8 @@ try
     DXManager.Create();
     MirScene.ActiveScene.Dispose();
     TestInventory();
+    StorageViewTests.Run(Check, library);
+    StorageTransferTests.Run(Check);
     EquipmentTests.Run(Check);
     GroundDropTests.Run(Check);
     Console.WriteLine($"PASS MacInventory ({checks} checks)");

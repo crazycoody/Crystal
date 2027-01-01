@@ -21,5 +21,10 @@ Full inventories include belt-only vacancies for players and heroes. Packet chec
 refused and partial deletions, hero ownership, logout failure, and disposal of
 character-specific state while retaining account storage.
 
+Storage checks cover page changes, rental expiry, password confirmation,
+pending transfers, malformed replies, both belt sizes, and the displayed
+weight after a merge. For a full server round trip with a temporary account,
+see the warehouse stages of [check-live-assets.py](../check-live-assets.py).
+
 The scene processes sample success and rejection packets locally. No server
 is contacted. A successful run prints `PASS MacInventory` with a check count.

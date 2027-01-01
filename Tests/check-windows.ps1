@@ -37,6 +37,10 @@ try {
         foreach ($project in 'MacAssets','MacDrawing','MacHero','MacCreatures','MacInput','MacInventory','MacNetwork','MacShop','MacQuests','CombatDamage','ItemSecurity') {
             dotnet run --project "Tests/$project" -c Release
             if ($LASTEXITCODE) { throw "$project failed" }
+            if ($project -eq 'MacInventory') {
+                dotnet run --project Tests/MacInventory -c Release --no-build -- --library
+                if ($LASTEXITCODE) { throw 'MacInventory synthetic library checks failed' }
+            }
         }
     }
     $data = (Resolve-Path -LiteralPath $Database).Path
