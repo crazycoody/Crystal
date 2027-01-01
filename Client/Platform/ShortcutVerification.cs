@@ -173,6 +173,16 @@ public partial class CMain
                 break;
             case 17:
                 if (confirmedCasts != 2) return;
+                if (Settings.EnhancedEffects || !Settings.Effect)
+                    throw new InvalidOperationException("Expected original spell effects while casting.");
+                if (Program.MetricsOnly && !Program.TestArtwork)
+                {
+                    // Fireball flight uses the 16 directional groups between
+                    // the casting frames (0..9) and the impact frames (170+).
+                    string flight = MirGraphics.Libraries.Magic.DrawnSample(10, 160);
+                    if (flight == null) throw new InvalidOperationException("No original fireball flight frame drawn.");
+                    Console.WriteLine($"ORIGINAL_EFFECT_PASS flight={flight} casts={confirmedCasts}");
+                }
                 Network.Received -= ObserveShortcut;
                 Press(Keys.U);
                 step++;

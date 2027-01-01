@@ -47,14 +47,14 @@ internal sealed class SkillAccent
 
     internal void Refresh(Effect effect)
     {
-        if (!Settings.Effect || CMain.Time < effect.Start || CMain.Time < nextRedraw) return;
+        if (!Settings.ShowEnhancedEffects || CMain.Time < effect.Start || CMain.Time < nextRedraw) return;
         nextRedraw = CMain.Time + 16;
         if (GameScene.Scene?.MapControl is { } map) map.TextureValid = false;
     }
 
     internal void Draw(Effect effect)
     {
-        if (!Settings.Effect || effect.Duration <= 0) return;
+        if (!Settings.ShowEnhancedEffects || effect.Duration <= 0) return;
         var centre = new Vector2(effect.DrawLocation.X + MapControl.CellWidth / 2, effect.DrawLocation.Y - 4);
         float t = Math.Clamp((CMain.Time - effect.Start) / (float)effect.Duration, 0, 1);
         var transform = DXManager.Sprite.Transform;

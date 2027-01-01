@@ -202,10 +202,11 @@ public sealed partial class MLibrary
     }
 
     // Inspect resident frames without opening a file, decoding, or changing cache order.
-    internal string DrawnSample()
+    internal string DrawnSample(int start = 0, int count = int.MaxValue)
     {
-        if (_images == null) return null;
-        int index = Array.FindIndex(_images, frame => frame?.Image is { DrawnInVerification: true, Disposed: false });
+        if (_images == null || (uint)start >= _images.Length || count <= 0) return null;
+        int index = Array.FindIndex(_images, start, Math.Min(count, _images.Length - start),
+            frame => frame?.Image is { DrawnInVerification: true, Disposed: false });
         if (index < 0) return null;
         string path = Path.GetRelativePath(Program.AssetRoot, _fileName).Replace('\\', '/');
         return $"{path}#{index}";

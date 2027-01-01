@@ -46,8 +46,17 @@ public partial class CMain
         var mode = SwitchModes[index];
         Choice("ResolutionChoice").SelectedIndex = mode.Index;
         Choice("FpsChoice").SelectedIndex = 1;
+        var enhanced = controls.OfType<AC.CheckBox>().Single(c => c.Name == "EnhancedToggle");
+        if (!enhanced.IsEnabled || enhanced.IsChecked != Settings.EnhancedEffects)
+            throw new InvalidOperationException("Extra effects preference was lost.");
+        // Disable extras from the live options panel, keep them off for the
+        // Wizard's two fireballs, then restore them from the roster.
+        bool extras = index is not (1 or 2);
+        enhanced.IsChecked = extras;
         controls.OfType<AC.Button>().Single(c => c.Name == "ApplyButton")
             .RaiseEvent(new RoutedEventArgs(AC.Button.ClickEvent));
+        if (!Settings.Effect || Settings.ShowEnhancedEffects != extras)
+            throw new InvalidOperationException("Original and enhanced effects are not independent.");
         if (displayWindow?.IsVisible == true || Settings.PreferredResolution != mode.Width ||
             Math.Abs(timer.Interval.TotalMilliseconds - 1000d / 60) > 0.01)
             throw new InvalidOperationException("Display changes failed.");

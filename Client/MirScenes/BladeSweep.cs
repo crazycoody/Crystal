@@ -24,14 +24,14 @@ internal sealed class BladeSweep : Effect
     {
         if (CMain.Time < NextFrame) return;
         NextFrame = CMain.Time + 16;
-        if (!Settings.Effect || Owner.Dead || CMain.Time >= Start + Duration) Remove();
+        if (!Settings.ShowEnhancedEffects || Owner.Dead || CMain.Time >= Start + Duration) Remove();
         if (GameScene.Scene?.MapControl is { } map) map.TextureValid = false;
     }
 
     public override void Draw()
     {
         float t = (CMain.Time - Start) / (float)Duration;
-        if (t < 0 || t >= 1 || !Settings.Effect) return;
+        if (t < 0 || t >= 1 || !Settings.ShowEnhancedEffects) return;
         var origin = new Vector2(Owner.DrawLocation.X + 24, Owner.DrawLocation.Y - 4);
         float progress = MathF.Sin(Math.Min(t * 1.35f, 1) * MathF.PI / 2);
         float opacity = Math.Min(1, t * 12) * (1 - t * t);

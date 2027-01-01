@@ -283,6 +283,7 @@ NpcTests.Run(Check);
 HelpTests.Run(Check);
 GameScene.User = null;
 MapEntryTests.Run(Check, directory);
+EffectOptionsTests.Run(Check);
 ResolutionTests.Run(Check);
 DXManager.Resize(40, 50);
 Check(DXManager.FrameBuffer.Width == 40 && DXManager.FrameBuffer.Height == 50, "Resize");

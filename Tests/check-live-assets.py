@@ -56,6 +56,7 @@ def main():
             flags.extend(["--verify-session", session])
         if session == "switch":
             flags.append("--verify-display")
+            markers = [*markers, "ORIGINAL_EFFECT_PASS flight="]
             if sys.platform == "darwin":
                 markers = [*markers, "WHEEL_PASS", "COMMAND_PASS"]
         text = execute(name, flags, ["ORIGINAL_CLIENT_PASS ", *markers])

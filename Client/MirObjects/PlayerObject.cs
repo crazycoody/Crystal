@@ -1544,7 +1544,7 @@ namespace Client.MirObjects
                             case Spell.DoubleSlash:
                                 FrameInterval = (int)(FrameInterval * 0.46f); //46% Animation Speed
                                 EffectFrameInterval = (int)(EffectFrameInterval * 0.46f);
-                                if (Settings.Effect) Effects.Add(SkillAccent.Motion(this, SkillCue.FirstCut));
+                                if (Settings.ShowEnhancedEffects) Effects.Add(SkillAccent.Motion(this, SkillCue.FirstCut));
 
                                 action = new QueuedAction { Action = MirAction.Attack4, Direction = Direction, Location = CurrentLocation, Params = new List<object>() };
                                 action.Params.Add(Spell);
@@ -1556,7 +1556,7 @@ namespace Client.MirObjects
                                 SoundManager.PlaySound(20000 + (ushort)Spell * 10);
                                 break;
                             case Spell.HalfMoon:
-                                if (Settings.Effect) Effects.Add(new BladeSweep(this));
+                                if (Settings.ShowEnhancedEffects) Effects.Add(new BladeSweep(this));
                                 SoundManager.PlaySound(20000 + (ushort)Spell * 10);
                                 break;
 
@@ -1587,7 +1587,7 @@ namespace Client.MirObjects
                             case Spell.DoubleSlash:
                                 FrameInterval = (int)(FrameInterval * 0.46f); //46% Animation Speed
                                 EffectFrameInterval = (int)(EffectFrameInterval * 0.46f);
-                                if (Settings.Effect) Effects.Add(SkillAccent.Motion(this, SkillCue.ReturnCut));
+                                if (Settings.ShowEnhancedEffects) Effects.Add(SkillAccent.Motion(this, SkillCue.ReturnCut));
 
                                 SoundManager.PlaySound(20000 + (ushort)Spell * 10 + 1);
                                 break;
@@ -1648,7 +1648,7 @@ namespace Client.MirObjects
                         switch (Spell)
                         {
                             case Spell.StraightShot:
-                                if (Settings.Effect) Effects.Add(SkillAccent.Motion(this, SkillCue.DrawBow));
+                                if (Settings.ShowEnhancedEffects) Effects.Add(SkillAccent.Motion(this, SkillCue.DrawBow));
                                 break;
 
                             #region FireBall

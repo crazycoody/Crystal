@@ -11094,7 +11094,7 @@ namespace Client.MirScenes
                 {
                     long elapsed = CMain.Time - ob.RevivalStarted;
                     if (elapsed >= 2000 || ob.Dead) ob.RevivalStarted = -1;
-                    else if (Settings.Effect && (!ob.Hidden || ob == User) && elapsed >= 0)
+                    else if (Settings.ShowEnhancedEffects && (!ob.Hidden || ob == User) && elapsed >= 0)
                         RevivalArt.Draw(DXManager.Device.Canvas, ob.DrawLocation.X + CellWidth / 2f,
                             ob.DrawLocation.Y + 21, elapsed);
                 }

@@ -44,6 +44,7 @@ public partial class CMain
             {
                 Settings.SavePreferences();
                 ApplyDisplay();
+                if (MirScene.ActiveScene is GameScene { MapControl: { } map }) map.TextureValid = false;
             }, MirScene.ActiveScene is GameScene ? serverLimit : null);
             await displayWindow.ShowDialog(Window);
         }

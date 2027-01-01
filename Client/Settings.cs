@@ -218,6 +218,10 @@ namespace Client
             DisplayBodyName = false,
             NewMove = false;
 
+        // Original library effects keep their own setting and animation clock.
+        internal static bool EnhancedEffects = true;
+        internal static bool ShowEnhancedEffects => Effect && EnhancedEffects;
+
         public static string Language = "English";
 
         public static int[,] SkillbarLocation = new int[2, 2] { { 0, 0 }, { 216, 0 } };
@@ -322,6 +326,7 @@ namespace Client
             //SkillSet = Reader.ReadBoolean("Game", "SkillSet", SkillSet);
             Effect = Reader.ReadBoolean("Game", "Effect", Effect);
 #if PORTABLE
+            EnhancedEffects = Reader.ReadBoolean("Game", "EnhancedEffects", true);
             LevelEffect = Reader.ReadBoolean("Game", "LevelEffect", LevelEffect);
 #else
             LevelEffect = Reader.ReadBoolean("Game", "LevelEffect", Effect);
@@ -469,6 +474,9 @@ namespace Client
             Reader.Write("Game", "SkillBar", SkillBar);
             //Reader.Write("Game", "SkillSet", SkillSet);
             Reader.Write("Game", "Effect", Effect);
+#if PORTABLE
+            Reader.Write("Game", "EnhancedEffects", EnhancedEffects);
+#endif
             Reader.Write("Game", "LevelEffect", LevelEffect);
             Reader.Write("Game", "DropView", DropView);
             Reader.Write("Game", "NameView", NameView);

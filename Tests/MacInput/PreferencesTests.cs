@@ -14,7 +14,7 @@ internal static class PreferencesTests
         Settings.P_Password = "runtime-patcher";
         Settings.IPAddress = "192.0.2.80";
         Settings.Load();
-        check(!File.Exists(normal) && Settings.MaxFPS == 100 &&
+        check(!File.Exists(normal) && Settings.EnhancedEffects && Settings.MaxFPS == 100 &&
               Settings.PreferredResolution == 1024 && Settings.Resolution == 1024,
             "Reading defaults did not create a config or write runtime values.");
         Settings.SavePreferences();
@@ -30,11 +30,16 @@ internal static class PreferencesTests
             "[Launcher]\nLogin=original-launcher\nHost=https://example.invalid/\n[Chat]\n";
         File.WriteAllText(normal, manual);
         Settings.LevelEffect = true;
+        Settings.EnhancedEffects = false;
         Settings.Load();
         check(File.ReadAllText(normal) == manual && Settings.MaxFPS == 90 && Settings.Resolution == 1920 &&
               Settings.PreferredResolution == 1920, "Read legacy Graphics settings without rewriting the file.");
         check(!Settings.Effect && Settings.LevelEffect && !Settings.ExpandedBuffWindow && Settings.ExpandedHeroBuffWindow,
             "The level and hero buff options are independent.");
+        check(Settings.EnhancedEffects && !Settings.ShowEnhancedEffects,
+            "Old profiles retain the default enhancements but respect the master switch.");
+        Settings.Effect = true;
+        Settings.EnhancedEffects = false;
         File.AppendAllText(normal, "[Other]\nWindow=未修改\n");
         Settings.AccountID = "runtime-id";
         Settings.Password = "runtime-password";
@@ -57,6 +62,8 @@ internal static class PreferencesTests
               kept.Contains("IPAddress=192.0.2.1") && kept.Contains("Port=7001") && kept.Contains("Window=未修改"),
             "Saving did not overwrite existing private or unrelated values.");
         Settings.LevelEffect = Settings.ExpandedHeroBuffWindow = false;
+        Settings.Effect = false;
+        Settings.EnhancedEffects = true;
         Settings.Volume = Settings.MusicVolume = 0;
         Settings.FilterNormalChat = false;
         Settings.ShowGroupChat = Settings.LogChat = true;
@@ -64,6 +71,8 @@ internal static class PreferencesTests
         Settings.Load();
         check(Settings.Resolution == 1920 && Settings.PreferredResolution == 1920 && Settings.MaxFPS == 60,
             "Server resolution cap did not overwrite the user's preference.");
+        check(Settings.Effect && !Settings.EnhancedEffects && !Settings.ShowEnhancedEffects,
+            "Original effects without enhancements survive a settings reload.");
         check(Settings.Volume == 47 && Settings.MusicVolume == 26 && Settings.FilterNormalChat &&
               !Settings.ShowGroupChat && !Settings.LogChat && Settings.SkillbarLocation[1, 0] == 315 &&
               Settings.LevelEffect && Settings.ExpandedHeroBuffWindow, "Local options survive a reload.");

@@ -13,7 +13,7 @@ internal static class DisplayTests
               CMain.ResolveResolution(1280, 1920) == 1280 && CMain.ResolveResolution(1920, 0) == 1024,
               "Resolution is bounded by the server and quantized to a supported mode");
         var initial = (Settings.PreferredResolution, Settings.MaxFPS, Settings.FullScreen, Settings.Effect,
-            Settings.LevelEffect, Settings.DisplayDamage, Settings.HighlightTarget);
+            Settings.EnhancedEffects, Settings.LevelEffect, Settings.DisplayDamage, Settings.HighlightTarget);
         var live = Settings.Resolution;
         Settings.PreferredResolution = 1024;
         Settings.MaxFPS = 100;
@@ -29,24 +29,37 @@ internal static class DisplayTests
             T Find<T>(string name) where T : Control =>
                 window.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
             void Click(string name) => Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Find<ComboBox>("ResolutionChoice").SelectedIndex = 3;
-            Find<ComboBox>("FpsChoice").SelectedIndex = 1;
-            foreach (string key in new[] { "Fullscreen", "Effects", "Level", "Damage", "Highlight" })
-            {
-                var box = Find<CheckBox>(key + "Toggle");
-                box.IsChecked = !box.IsChecked;
-            }
             if (cancel && !string.IsNullOrEmpty(screenshot))
             {
+                var extra = Find<CheckBox>("EnhancedToggle");
+                extra.IsChecked = false;
                 window.UpdateLayout();
                 using var shot = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize((int)window.Width, (int)window.Height));
                 shot.Render(window);
                 shot.Save(Path.Combine(Path.GetDirectoryName(screenshot), "display-settings.png"));
             }
+            Find<ComboBox>("ResolutionChoice").SelectedIndex = 3;
+            Find<ComboBox>("FpsChoice").SelectedIndex = 1;
+            var effects = Find<CheckBox>("EffectsToggle");
+            var enhanced = Find<CheckBox>("EnhancedToggle");
+            effects.IsChecked = true;
+            enhanced.IsChecked = !initial.EnhancedEffects;
+            effects.IsChecked = false;
+            check(!enhanced.IsEnabled && enhanced.IsChecked == !initial.EnhancedEffects,
+                "Master switch must disable the extra layer without forgetting the choice.");
+            effects.IsChecked = true;
+            check(enhanced.IsEnabled && enhanced.IsChecked == !initial.EnhancedEffects,
+                "Master switch must restore the choice.");
+            effects.IsChecked = initial.Effect;
+            foreach (string key in new[] { "Fullscreen", "Effects", "Level", "Damage", "Highlight" })
+            {
+                var box = Find<CheckBox>(key + "Toggle");
+                box.IsChecked = !box.IsChecked;
+            }
             Click(cancel ? "CancelButton" : "ApplyButton");
             check(window.IsVisible != cancel && calls == (cancel ? 0 : 1) && Settings.PreferredResolution == 1024 &&
                 Settings.MaxFPS == 100 && Settings.FullScreen == initial.FullScreen && Settings.Effect == initial.Effect &&
-                Settings.LevelEffect == initial.LevelEffect && Settings.DisplayDamage == initial.DisplayDamage &&
+                Settings.EnhancedEffects == initial.EnhancedEffects && Settings.LevelEffect == initial.LevelEffect && Settings.DisplayDamage == initial.DisplayDamage &&
                 Settings.HighlightTarget == initial.HighlightTarget, "Cancel and failed writes restore the original values");
             if (cancel) continue;
             window.UpdateLayout();
@@ -55,10 +68,10 @@ internal static class DisplayTests
             Click("ApplyButton");
             check(!window.IsVisible && calls == 2 && Settings.PreferredResolution == 1920 && Settings.MaxFPS == 60 &&
                 Settings.Resolution == live && Settings.FullScreen != initial.FullScreen && Settings.Effect != initial.Effect &&
-                Settings.LevelEffect != initial.LevelEffect && Settings.DisplayDamage != initial.DisplayDamage &&
+                Settings.EnhancedEffects != initial.EnhancedEffects && Settings.LevelEffect != initial.LevelEffect && Settings.DisplayDamage != initial.DisplayDamage &&
                 Settings.HighlightTarget != initial.HighlightTarget, "Save retry changes the preference without resizing a live scene");
         }
         (Settings.PreferredResolution, Settings.MaxFPS, Settings.FullScreen, Settings.Effect,
-            Settings.LevelEffect, Settings.DisplayDamage, Settings.HighlightTarget) = initial;
+            Settings.EnhancedEffects, Settings.LevelEffect, Settings.DisplayDamage, Settings.HighlightTarget) = initial;
     }
 }

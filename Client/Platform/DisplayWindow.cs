@@ -22,10 +22,10 @@ internal sealed class DisplayWindow : Window
 
     // The live resolution is negotiated on entry. Never change a running map's dimensions here.
     private readonly record struct Options(int Width, int Fps, bool Fullscreen, bool Effects,
-        bool Levels, bool Damage, bool Highlight)
+        bool Enhanced, bool Levels, bool Damage, bool Highlight)
     {
         internal static Options Read() => new(Settings.PreferredResolution, Settings.MaxFPS, Settings.FullScreen,
-            Settings.Effect, Settings.LevelEffect, Settings.DisplayDamage, Settings.HighlightTarget);
+            Settings.Effect, Settings.EnhancedEffects, Settings.LevelEffect, Settings.DisplayDamage, Settings.HighlightTarget);
 
         internal void Write()
         {
@@ -33,6 +33,7 @@ internal sealed class DisplayWindow : Window
             Settings.MaxFPS = Fps;
             Settings.FullScreen = Fullscreen;
             Settings.Effect = Effects;
+            Settings.EnhancedEffects = Enhanced;
             Settings.LevelEffect = Levels;
             Settings.DisplayDamage = Damage;
             Settings.HighlightTarget = Highlight;
@@ -45,7 +46,7 @@ internal sealed class DisplayWindow : Window
         Title = L("Crystal · 画面设置", "Crystal · Display settings");
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Width = 532;
-        Height = 510;
+        Height = 518;
         MinWidth = 370;
         MinHeight = 300;
         Background = Ink;
@@ -59,6 +60,20 @@ internal sealed class DisplayWindow : Window
             Array.IndexOf(Rates, Rates.Contains(current.Fps) ? current.Fps : 100));
         var fullscreen = Toggle("FullscreenToggle", L("全屏显示", "Full screen"), current.Fullscreen);
         var effects = Toggle("EffectsToggle", L("技能特效", "Skill effects"), current.Effects);
+        var enhanced = Toggle("EnhancedToggle", L("增强光效", "Extra effects"), current.Enhanced);
+        var effectNote = Label("", Muted);
+        void RefreshEffects()
+        {
+            enhanced.IsEnabled = effects.IsChecked == true;
+            effectNote.Text = !enhanced.IsEnabled
+                ? L("开启技能特效后，可选择是否叠加光效。", "Turn on skill effects to choose extra effects.")
+                : enhanced.IsChecked == true
+                    ? L("在原版动画上叠加刀光、粒子等光效。", "Add blade trails and particles to the original animations.")
+                    : L("保留原版技能动画，关闭附加光效。", "Use the original skill animations without extra effects.");
+        }
+        effects.IsCheckedChanged += (_, _) => RefreshEffects();
+        enhanced.IsCheckedChanged += (_, _) => RefreshEffects();
+        RefreshEffects();
         var level = Toggle("LevelToggle", L("等级光效", "Level auras"), current.Levels);
         var damage = Toggle("DamageToggle", L("伤害数字", "Damage numbers"), current.Damage);
         var highlight = Toggle("HighlightToggle", L("高亮目标", "Target highlight"), current.Highlight);
@@ -93,9 +108,9 @@ internal sealed class DisplayWindow : Window
         var screen = Panel(
             Columns(Field(L("游戏分辨率", "Game resolution"), resolution),
                     Field(L("帧率上限", "Frame rate limit"), fps)),
-            notice, fullscreen);
+            notice, Columns(fullscreen, level));
         var combat = Panel(Label(L("战斗显示", "Combat visuals"), Ice, 15),
-            Columns(effects, level), Columns(damage, highlight));
+            Columns(effects, enhanced), effectNote, Columns(damage, highlight));
         var body = new StackPanel
         {
             Spacing = 12,
@@ -114,7 +129,7 @@ internal sealed class DisplayWindow : Window
             if (resolution.SelectedIndex < 0 || fps.SelectedIndex < 0) return;
             var previous = Options.Read();
             var next = new Options(Modes[resolution.SelectedIndex].Width, Rates[fps.SelectedIndex],
-                fullscreen.IsChecked == true, effects.IsChecked == true, level.IsChecked == true,
+                fullscreen.IsChecked == true, effects.IsChecked == true, enhanced.IsChecked == true, level.IsChecked == true,
                 damage.IsChecked == true, highlight.IsChecked == true);
             next.Write();
             try { apply(); }
