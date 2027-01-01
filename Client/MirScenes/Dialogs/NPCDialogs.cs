@@ -3221,7 +3221,7 @@ namespace Client.MirScenes.Dialogs
                     if (force)
                     {
                         BeginSetStoragePassword(onCancel, true);
-                        return false;
+                        return true;
                     }
                     _pendingOpenAfterPasswordSet = false;
                     return false;
@@ -3235,7 +3235,8 @@ namespace Client.MirScenes.Dialogs
                         if (force)
                         {
                             BeginSetStoragePassword(onCancel, true);
-                            return false;
+                            // A new prompt is now active. Dispose this confirmation.
+                            return true;
                         }
                         _pendingOpenAfterPasswordSet = false;
                         return false;
