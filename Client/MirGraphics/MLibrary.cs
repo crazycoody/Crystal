@@ -763,22 +763,25 @@ namespace Client.MirGraphics
         }
         public void Draw(int index, Point point, Size size, Color colour)
         {
-            if (!CheckImage(index))
+            if (size.Width == 0 || size.Height == 0 ||
+                point.X >= Settings.ScreenWidth || point.Y >= Settings.ScreenHeight ||
+                point.X + size.Width < 0 || point.Y + size.Height < 0 || !CheckImage(index))
                 return;
 
             MImage mi = _images[index];
-
-            if (point.X >= Settings.ScreenWidth || point.Y >= Settings.ScreenHeight || point.X + size.Width < 0 || point.Y + size.Height < 0)
-                return;
-
             float scaleX = (float)size.Width / mi.Width;
             float scaleY = (float)size.Height / mi.Height;
-
-            Matrix matrix = Matrix.Scaling(scaleX, scaleY, 0);
-            DXManager.Sprite.Transform = matrix;
-            DXManager.Draw(mi.Image, new Rectangle(0, 0, mi.Width, mi.Height), new Vector3((float)point.X / scaleX, (float)point.Y / scaleY, 0.0F), Color.White); 
-
-            DXManager.Sprite.Transform = Matrix.Identity;
+            var previous = DXManager.Sprite.Transform;
+            try
+            {
+                DXManager.Sprite.Transform = Matrix.Scaling(scaleX, scaleY, 0);
+                DXManager.Draw(mi.Image, new Rectangle(0, 0, mi.Width, mi.Height),
+                    new Vector3(point.X / scaleX, point.Y / scaleY, 0), Color.White);
+            }
+            finally
+            {
+                DXManager.Sprite.Transform = previous;
+            }
 
             mi.CleanTime = CMain.Time + Settings.CleanDelay;
         }

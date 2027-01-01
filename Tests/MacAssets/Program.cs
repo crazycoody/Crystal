@@ -227,6 +227,14 @@ transform.M42 = 13;
 DXManager.Sprite.Transform = transform;
 DXManager.Draw(DXManager.RadarTexture, null, Vector3.Zero, Color.White);
 Check(Pixel(11, 13).Alpha != 0 && Pixel(16, 16).Alpha != 0 && Pixel(17, 17).Alpha == 0, "Matrix transform");
+monster.Draw(7, new Point(50, 20), new Size(20, 60), Color.White);
+Check(Pixel(53, 23).Alpha != 0, "Scaled frame did not reach its destination.");
+DXManager.Draw(DXManager.RadarTexture, null, new Vector3(4, 0, 0), Color.Red);
+Check(DXManager.Sprite.Transform.Equals(transform) && Pixel(23, 13) == SKColors.Red && Pixel(4, 0).Alpha == 0,
+      "Scaling an image changed the transform of the next sprite.");
+monster.Draw(7, Point.Empty, Size.Empty, Color.White);
+monster.Draw(7, new Point(-100, -100), new Size(20, 60), Color.White);
+Check(DXManager.Sprite.Transform.Equals(transform), "Empty or culled destination changed sprite transform.");
 DXManager.Sprite.Transform = Matrix.Identity;
 using (var target = new Texture(DXManager.Device, 20, 20, 1, Usage.RenderTarget, Format.A8R8G8B8, Pool.Default))
 {
