@@ -23,7 +23,7 @@ character-specific state while retaining account storage.
 
 Storage checks cover page changes, rental expiry, password confirmation,
 pending transfers, malformed replies, both belt sizes, and the displayed
-weight after a merge. For a full server round trip with a temporary account,
+weight after a merge. Hero tests also verify a successful bag expansion, a rejected expansion, a legacy use reply, and elixir confirmation with and without refills. For a full server round trip with a temporary account,
 see the warehouse stages of [check-live-assets.py](../check-live-assets.py).
 
 The scene processes sample success and rejection packets locally. No server
