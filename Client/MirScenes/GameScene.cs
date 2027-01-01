@@ -3542,6 +3542,8 @@ namespace Client.MirScenes
             {
                 if (MapControl.Objects.TryGetValue(p.ObjectID, out var obj))
                 {
+                    // Network packets can arrive before the next map redraw.
+                    obj.RemoveExpiredDamages();
                     if (obj.Damages.Count >= 10) return;
 
                     switch (p.Type)
@@ -3556,7 +3558,10 @@ namespace Client.MirScenes
                             obj.Damages.Add(
                                 new Damage(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Crit), 1000, obj.Race == ObjectType.Player ? Color.DarkRed : Color.DarkRed, 50) { Offset = 15 });
                             break;
+                        default:
+                            return;
                     }
+                    if (MapControl != null) MapControl.TextureValid = false;
                 }
             }
         }

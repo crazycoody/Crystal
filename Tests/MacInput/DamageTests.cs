@@ -72,6 +72,24 @@ internal static class DamageTests
             CMain.Time = 1601;
             DrawDistinct(monster, 0);
             DrawDistinct(player, 0);
+
+            for (int i = 0; i < 9; i++) Send(monster, -1);
+            Send(monster, 0, DamageType.Miss);
+            Send(monster, -2);
+            DrawDistinct(monster, 10);
+            var miss = monster.Damages[^1];
+            var expired = monster.Damages[0].DamageLabel;
+            check(monster.Damages.All(d => d.Text != "-2"), "Ten live labels should still fill the queue.");
+            // The receive loop precedes rendering. The map hasn't drawn since the ten packets.
+            CMain.Time += 1001;
+            scene.MapControl.TextureValid = true;
+            Send(monster, -7);
+            check(monster.Damages.Count == 2 && monster.Damages[0] == miss && monster.Damages[1].Text == "-7",
+                "Expired hits crowded out a new packet or cleared a live Miss.");
+            check(expired.IsDisposed && !scene.MapControl.TextureValid, "New damage did not refresh the cached map.");
+            DrawDistinct(monster, 2);
+            CMain.Time += 1001;
+            DrawDistinct(monster, 0);
         }
         finally
         {

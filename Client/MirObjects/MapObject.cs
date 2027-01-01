@@ -502,22 +502,19 @@ namespace Client.MirObjects
             Draw();
             DXManager.SetBlend(false);
         }
-        public void DrawDamages()
+        internal void RemoveExpiredDamages()
         {
             for (int i = Damages.Count - 1; i >= 0; i--)
             {
-                Damage info = Damages[i];
-                if (CMain.Time > info.ExpireTime)
-                {
-                    if (info.DamageLabel != null)
-                    {
-                        info.DamageLabel.Dispose();
-                    }
-
-                    Damages.RemoveAt(i);
-                }
+                if (CMain.Time <= Damages[i].ExpireTime) continue;
+                Damages[i].DamageLabel?.Dispose();
+                Damages.RemoveAt(i);
             }
+        }
 
+        public void DrawDamages()
+        {
+            RemoveExpiredDamages();
             if (Damages.Count == 0) return;
 
             // Keep the newest hit on its original trajectory. Older labels may
