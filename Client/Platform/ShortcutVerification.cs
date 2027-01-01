@@ -80,10 +80,16 @@ public partial class CMain
                 }
                 int last = panel.TopLine;
                 var wheel = new MouseEventArgs(MouseButtons.None, 0, panel.DisplayLocation.X+90,
-                    panel.DisplayLocation.Y+150, -120);
+                    panel.DisplayLocation.Y+150, 0);
                 CMain_MouseMove(this, wheel);
-                CMain_MouseWheel(this, wheel);
+                for (int part = 0; part < 4; part++)
+                {
+                    DispatchWheel(wheel, -0.25);
+                    if (part < 3 && panel.TopLine != last)
+                        throw new InvalidOperationException("Fractional scroll advanced too soon.");
+                }
                 if (panel.TopLine <= last) throw new InvalidOperationException($"Unable to scroll to {option} from {last}.");
+                if (last == 0) Console.WriteLine($"WHEEL_PASS four quarter steps: {last} -> {panel.TopLine}");
             }
         }
         next = Time + 130;

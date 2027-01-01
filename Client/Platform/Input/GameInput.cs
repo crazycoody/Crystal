@@ -80,6 +80,34 @@ public static class Control
     public static Keys ModifierKeys { get; internal set; }
 }
 
+internal sealed class WheelInput
+{
+    // Native trackpads provide fractions of a wheel notch. Crystal dialogs
+    // consume whole notches. Do not keep an old scene alive between gestures.
+    private readonly WeakReference<MirControl> owner = new(null);
+    private double remainder;
+    private long last;
+
+    internal void Reset() => remainder = 0;
+
+    internal int Read(MirControl target, double lines, long now)
+    {
+        if (!double.IsFinite(lines) || lines == 0) return 0;
+        if (now - last > 400 || !owner.TryGetTarget(out var previous) || previous != target ||
+            Math.Sign(lines) != Math.Sign(remainder))
+            Reset();
+        owner.SetTarget(target);
+        last = now;
+        remainder += lines;
+        // Allow for rounding in a sequence such as ten 0.1 events.
+        double steps = Math.Truncate(remainder + Math.CopySign(1e-9, remainder));
+        remainder -= steps;
+        if (Math.Abs(remainder) < 1e-9) remainder = 0;
+        const int unit = SystemInformation.MouseWheelScrollDelta;
+        return (int)Math.Clamp(steps, int.MinValue / unit, int.MaxValue / unit) * unit;
+    }
+}
+
 public static class GameInput
 {
     private static UI.Canvas _overlay;

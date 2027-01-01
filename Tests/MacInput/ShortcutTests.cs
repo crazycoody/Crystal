@@ -10,6 +10,32 @@ using AI = Avalonia.Input;
 
 internal static class ShortcutTests
 {
+    private static void CheckWheel(ChatDialog chat, KeyboardLayoutDialog panel, Action<bool, string> check)
+    {
+        var wheel = new WheelInput();
+        for (int i = 0; i < 12; i++) chat.ReceiveChat($"Scroll {i}", ChatType.Hint);
+        chat.StartIndex = 4;
+        chat.Update();
+        for (int i = 0; i < 4; i++)
+        {
+            int delta = wheel.Read(chat, 0.25, i);
+            if (delta != 0) chat.OnMouseWheel(new MouseEventArgs(MouseButtons.None, 0, 0, 0, delta));
+            check(chat.StartIndex == (i == 3 ? 3 : 4), "Quarter-step scroll lost or applied too early.");
+        }
+        check(wheel.Read(chat, -1, 5) == -120 && wheel.Read(chat, 2, 6) == 240, "Discrete wheel changed.");
+        check(wheel.Read(chat, -1.75, 7) == -120 && wheel.Read(chat, -0.25, 8) == -120, "Fractional remainder lost.");
+        check(wheel.Read(chat, 0.75, 9) == 0 && wheel.Read(panel, 0.25, 10) == 0, "New panel inherited scroll.");
+        check(wheel.Read(panel, 0.75, 1010) == 0, "Idle gesture inherited scroll.");
+        check(wheel.Read(panel, -0.5, 1011) == 0 && wheel.Read(panel, -0.5, 1012) == -120, "Direction change lost.");
+        wheel.Read(panel, 0.75, 1013);
+        wheel.Reset();
+        check(wheel.Read(panel, 0.25, 1014) == 0, "Focus loss retained scroll.");
+        wheel.Reset();
+        int fine = 0;
+        for (int i = 0; i < 10; i++) fine += wheel.Read(panel, 0.1, i);
+        check(fine == 120, "Ten tenths did not produce one line.");
+    }
+
     internal static void Run(Action<bool, string> check)
     {
         const string profile = "./KeyBinds.ini";
@@ -68,6 +94,7 @@ internal static class ShortcutTests
         MirScene.ActiveScene = scene;
         var panel = scene.KeyboardLayoutDialog;
         check(scene.Controls.OfType<KeyboardLayoutDialog>().Count() == 1, "Duplicate shortcut panel.");
+        CheckWheel(scene.ChatDialog, panel, check);
         Press(Keys.U);
         check(panel.Visible && panel.DisplayRectangle.Contains(panel.ResetButton.DisplayRectangle), "Missing shortcut panel.");
         panel.TopLine = int.MaxValue;

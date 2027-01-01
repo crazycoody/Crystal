@@ -92,22 +92,29 @@ public partial class CMain
         };
     }
 
+    private readonly WheelInput wheelInput = new();
+
     private void ConnectInput()
     {
         MouseButtons held = MouseButtons.None;
         int clicks = 1;
-        Window.Deactivated += (_, _) => held = MouseButtons.None;
+        Window.Deactivated += (_, _) =>
+        {
+            held = MouseButtons.None;
+            wheelInput.Reset();
+        };
+        view.PointerExited += (_, _) => wheelInput.Reset();
         view.PointerCaptureLost += (_, _) =>
         {
             held = MouseButtons.None;
             MapControl.MapButtons = MouseButtons.None;
             GameScene.CanRun = false;
         };
-        MouseEventArgs Mouse(AI.PointerEventArgs args, MouseButtons button, int delta = 0)
+        MouseEventArgs Mouse(AI.PointerEventArgs args, MouseButtons button)
         {
             var location = args.GetPosition(view);
             MPoint = new Point((int)location.X, (int)location.Y);
-            return new MouseEventArgs(button, clicks, MPoint.X, MPoint.Y, delta);
+            return new MouseEventArgs(button, clicks, MPoint.X, MPoint.Y, 0);
         }
         view.PointerMoved += (_, e) => CMain_MouseMove(this, Mouse(e, held));
         view.PointerPressed += (_, e) =>
@@ -138,7 +145,7 @@ public partial class CMain
             ReleasePointer(args);
             if (held == MouseButtons.None) e.Pointer.Capture(null);
         };
-        view.PointerWheelChanged += (_, e) => CMain_MouseWheel(this, Mouse(e, held, (int)(e.Delta.Y * 120)));
+        view.PointerWheelChanged += (_, e) => DispatchWheel(Mouse(e, held), e.Delta.Y);
         Window.KeyDown += (_, e) =>
         {
             var args = GameInput.Translate(e);
@@ -177,6 +184,17 @@ public partial class CMain
             key.Handled = true;
             panel.OnKeyPress(new KeyPressEventArgs((char)key.KeyCode));
         }
+    }
+
+    private void DispatchWheel(MouseEventArgs pointer, double lines)
+    {
+        // Scrolling can replace the label under a stationary pointer.
+        if (MirControl.MouseControl == null) CMain_MouseMove(this, pointer);
+        var target = MirControl.MouseControl ?? MirScene.ActiveScene;
+        if (target?.Parent is MirScenes.Dialogs.ChatDialog chat) target = chat;
+        int delta = wheelInput.Read(target, lines, Time);
+        if (delta != 0)
+            CMain_MouseWheel(this, new MouseEventArgs(pointer.Button, pointer.Clicks, pointer.X, pointer.Y, delta));
     }
 
     private void ReleasePointer(MouseEventArgs args)
