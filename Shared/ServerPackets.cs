@@ -1649,12 +1649,17 @@ namespace ServerPackets
         public ulong UniqueID;
         public bool Success;
         public MirGridType Grid;
+        // Optional tail on successful hero bag expansion only. Earlier readers
+        // consume the original fields and advance by the packet frame length.
+        public int HeroInventorySize;
 
         protected override void ReadPacket(BinaryReader reader)
         {
             UniqueID = reader.ReadUInt64();
             Success = reader.ReadBoolean();
             Grid = (MirGridType)reader.ReadByte();
+            if (Success && Grid == MirGridType.HeroInventory && reader.BaseStream.Position < reader.BaseStream.Length)
+                HeroInventorySize = reader.ReadInt32();
         }
 
         protected override void WritePacket(BinaryWriter writer)
@@ -1662,6 +1667,8 @@ namespace ServerPackets
             writer.Write(UniqueID);
             writer.Write(Success);
             writer.Write((byte)Grid);
+            if (Success && Grid == MirGridType.HeroInventory && HeroInventorySize > 0)
+                writer.Write(HeroInventorySize);
         }
     }
     public sealed class DropItem : Packet

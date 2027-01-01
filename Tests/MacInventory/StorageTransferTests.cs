@@ -170,6 +170,21 @@ internal static class StorageTransferTests
             Reply(new S.MoveItem { Grid = MirGridType.Storage, From = 0, To = -1 });
             check(belt[^1].Item == stack && heroBelt[^1].Item == destination && store[0].Item.Count == info.StackSize,
                 "Out-of-range rejections changed a valid slot.");
+            hero.Inventory = new UserItem[10];
+            scene.HeroInventoryDialog.RefreshInterface();
+            var playerInventory = user.Inventory;
+            var scroll = heroBag[0].Item = new UserItem(new ItemInfo { Name = "Expansion", Type = ItemType.Scroll, Shape = 15 })
+                { UniqueID = ++serial, Count = 2 };
+            check(!heroBag[8].Enabled, "Extra hero slots initially open.");
+            Reply(new S.UseItem { Grid = MirGridType.HeroInventory, UniqueID = scroll.UniqueID, Success = true, HeroInventorySize = 18 });
+            check(hero.Inventory.Length == 18 && heroBag[15].Enabled && !heroBag[16].Enabled &&
+                  scroll.Count == 1 && user.Inventory == playerInventory, "Hero expansion affected the wrong slots.");
+            Reply(new S.UseItem { Grid = MirGridType.HeroInventory, UniqueID = scroll.UniqueID, Success = false, HeroInventorySize = 26 });
+            check(hero.Inventory.Length == 18 && scroll.Count == 1, "Rejected expansion was applied.");
+            var legacy = new S.UseItem { Grid = MirGridType.HeroInventory, UniqueID = scroll.UniqueID, Success = true };
+            check(legacy.GetPacketBytes().Count() == 14, "Normal UseItem wire format changed.");
+            Reply(legacy);
+            check(hero.Inventory.Length == 18 && heroBag[0].Item == null, "Unexpected result for a legacy server reply.");
             GameScene.Hero = null;
             belt[0].Locked = true;
             Reply(new S.TransferHeroItem { From = 0, To = 0 });

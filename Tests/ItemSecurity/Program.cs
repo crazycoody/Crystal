@@ -559,6 +559,44 @@ foreach (ushort requested in new ushort[] { 0, 2, 5, 7 })
         "Rejected deletion changed the stack or reported a nonzero change");
 }
 
+{
+    var p = Player();
+    var hero = p.Hero = (HeroObject)RuntimeHelpers.GetUninitializedObject(typeof(HeroObject));
+    var profile = new HeroInfo(new ClientPackets.NewHero { Name = "Ally" }) { Level = 1 };
+    hero.Owner = p;
+    hero.Info = hero.HInfo = profile;
+    hero.Stats = new Stats();
+    var playerBag = p.Info.Inventory;
+    var scroll = Item(35, 5, new ItemInfo { Index = 12345, Name = "HeroBag", Type = ItemType.Scroll, Shape = 15, StackSize = 10 });
+    Envir.Main.ItemInfoList.Add(scroll.Info);
+    profile.Inventory[0] = scroll;
+    foreach (int size in new[] { 18, 26, 34, 42, 42 })
+    {
+        int previous = profile.Inventory.Length;
+        p.Packets.Clear();
+        hero.UseItem(scroll.UniqueID);
+        var replies = p.Packets.OfType<S.UseItem>().ToArray();
+        Check(replies.Length == 1, $"Expected one use reply, got {replies.Length} at hero size {size}");
+        var wire = replies[0].GetPacketBytes().ToArray();
+        var decoded = (S.UseItem)Packet.ReceivePacket(wire, out byte[] extra);
+        Check(extra.Length == 0 && decoded.HeroInventorySize == (size == previous ? 0 : size) &&
+            wire.Length == (size == previous ? 14 : 18), "Hero bag size missing or sent on rejection");
+        Check(replies[0].Success == (size != previous) && replies[0].Grid == MirGridType.HeroInventory &&
+            profile.Inventory.Length == size && scroll.Count == 5 - (size - 10) / 8 &&
+            ReferenceEquals(p.Info.Inventory, playerBag) && !p.Packets.OfType<S.ResizeInventory>().Any(),
+            "Hero expansion changed the wrong bag, count or result.");
+        using var stream = new MemoryStream();
+        using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+            profile.Save(writer);
+        stream.Position = 0;
+        using var reader = new BinaryReader(stream);
+        var restored = new HeroInfo(reader, Envir.Version, Envir.CustomVersion);
+        Check(restored.Inventory.Length == size && restored.Inventory[0]?.Count == scroll.Count,
+            "Hero bag size or remaining stack changed after saving.");
+    }
+    Envir.Main.ItemInfoList.Remove(scroll.Info);
+}
+
 Console.WriteLine($"PASS: {checks} item security regression checks.");
 
 sealed class MergeCompleted : Exception { }

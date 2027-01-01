@@ -487,9 +487,9 @@ namespace Server.MirObjects
                                 Owner.Enqueue(p);
                                 return;
                             }
-                            Enqueue(new S.ResizeInventory { Size = Info.ResizeInventory() });
+                            // The common success path sends this reply once, after consuming the scroll.
+                            p.HeroInventorySize = Info.ResizeInventory();
                             ReceiveChat(GameLanguage.ServerTextMap.GetLocalization(ServerTextKeys.HeroInventoryIncreased), ChatType.System);
-                            Owner.Enqueue(p);
                             break;
                     }
                     break;

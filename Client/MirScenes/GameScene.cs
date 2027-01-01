@@ -2889,7 +2889,8 @@ namespace Client.MirScenes
                     cell = InventoryDialog.GetCell(p.UniqueID) ?? BeltDialog.GetCell(p.UniqueID);
                     break;
                 case MirGridType.HeroInventory:
-                    cell = HeroInventoryDialog.GetCell(p.UniqueID) ?? HeroBeltDialog.GetCell(p.UniqueID);
+                    if (Hero == null) return;
+                    cell = HeroInventoryDialog?.GetCell(p.UniqueID) ?? HeroBeltDialog?.GetCell(p.UniqueID);
                     hero = true;
                     break;
             }
@@ -2902,7 +2903,15 @@ namespace Client.MirScenes
             if (cell.Item.Count > 1) cell.Item.Count--;
             else cell.Item = null;
             if (hero)
+            {
+                if (p.HeroInventorySize > Hero.Inventory.Length &&
+                    p.HeroInventorySize <= User.HeroBeltIdx + HeroInventoryDialog.Grid.Length)
+                {
+                    Array.Resize(ref Hero.Inventory, p.HeroInventorySize);
+                    HeroInventoryDialog.RefreshInterface();
+                }
                 Hero.RefreshStats();
+            }
             else
                 User.RefreshStats();
         }
