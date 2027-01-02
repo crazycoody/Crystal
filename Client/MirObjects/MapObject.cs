@@ -404,21 +404,8 @@ namespace Client.MirObjects
                 ChatLabel = null;
             }
 
-            const int chatWidth = 200;
-            List<string> chat = new List<string>();
-
-            int index = 0;
-            for (int i = 1; i < text.Length; i++)
-                if (TextRenderer.MeasureText(CMain.Graphics, text.Substring(index, i - index), ChatFont).Width > chatWidth)
-                {
-                    chat.Add(text.Substring(index, i - index - 1));
-                    index = i - 1;
-                }
-            chat.Add(text.Substring(index, text.Length - index));
-
-            text = chat[0];
-            for (int i = 1; i < chat.Count; i++)
-                text += string.Format("\n{0}", chat[i]);
+            var lines = ChatLayout.Wrap(text, ChatFont, 200);
+            text = string.Join("\n", lines.Select(line => line.Text));
 
             ChatLabel = new MirLabel
             {

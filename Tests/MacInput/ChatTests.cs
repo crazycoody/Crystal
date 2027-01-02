@@ -4,6 +4,7 @@ using Client.MirControls;
 using Client.MirObjects;
 using Client.MirScenes;
 using Client.Platform.Input;
+using Client.Platform.Drawing;
 using S = ServerPackets;
 
 internal static class ChatTests
@@ -63,5 +64,43 @@ internal static class ChatTests
             chat.ChatLines[0].InvokeMouseClick(EventArgs.Empty);
             check(box.Text == "草稿", "Non-player message overwrote a draft.");
         }
+        int width = Settings.Resolution == 800 ? 390 : 614;
+        int Measure(string value) => TextRenderer.MeasureText(CMain.Graphics, value, chat.ChatFont).Width;
+        string prefix = "青_石: ";
+        while (Measure(prefix + "界") <= width) prefix += "界";
+        Receive(prefix + "界", ChatType.Normal);
+        check(chat.ChatLines.Count == 2 && chat.ChatLines.All(l => l.Size.Width <= width),
+            "The last character overflowed the chat area.");
+        var item = new UserItem(new ItemInfo { Name = "木剑", Type = ItemType.Weapon }) { UniqueID = 872 };
+        GameScene.ChatItemList.Add(item);
+        try
+        {
+            string longMessage = prefix + "<木剑/872> 和 <木剑/872> 结束";
+            Receive(longMessage, ChatType.Normal);
+            check(string.Concat(chat.ChatLines.Select(l => l.Text)) == prefix + "木剑 和 木剑 结束",
+                "Wrapping lost chat text around an item link.");
+            check(chat.LinkedItemButtons.Count == 2 && chat.LinkedItemButtons[0].Location == chat.ChatLines[1].Location &&
+                  chat.LinkedItemButtons[1].Location.X > chat.LinkedItemButtons[0].Location.X,
+                "Item link buttons did not follow the displayed text.");
+            Receive("青_石: 价格 <买/卖> 参考", ChatType.Normal);
+            check(chat.ChatLines.Single().Text.Contains("<买/卖>") && chat.LinkedItemButtons.Count == 0,
+                "Plain angled text became a link.");
+        }
+        finally { GameScene.ChatItemList.Remove(item); }
+        var mixed = string.Concat(Enumerable.Repeat("🌙星e\u0301", 32));
+        Receive(mixed, ChatType.Normal);
+        var actor = GameScene.User;
+        actor.Chat("物品 <木剑/872> 价格 <买/卖>");
+        check(actor.ChatLabel.Text == "物品 木剑 价格 <买/卖>", "Chat bubble changed a literal or exposed an item id.");
+        actor.Chat(mixed);
+        void CheckLines(string[] lines)
+        {
+            check(lines.Length > 1 && string.Concat(lines) == mixed &&
+                  lines.All(s => s.Length > 0 && !char.IsLowSurrogate(s[0]) && s[0] != '\u0301'),
+                "Chat split a Unicode text element.");
+        }
+        CheckLines(chat.ChatLines.Select(l => l.Text).ToArray());
+        CheckLines(actor.ChatLabel.Text.Split('\n'));
+        actor.ChatLabel.Dispose();
     }
 }
