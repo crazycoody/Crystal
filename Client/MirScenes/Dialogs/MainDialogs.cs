@@ -798,6 +798,42 @@ namespace Client.MirScenes.Dialogs
             PositionBar.Location = new Point(x, y);
         }
 
+        private static string ReplyName(string text, ChatType type)
+        {
+            // Parse the original server prefix once, before line wrapping.
+            string delimiter = ":";
+            switch (type)
+            {
+                case ChatType.Normal:
+                case ChatType.Group:
+                case ChatType.Guild:
+                case ChatType.Mentor:
+                case ChatType.Relationship:
+                    break;
+                case ChatType.WhisperIn:
+                    delimiter = "=>";
+                    break;
+                case ChatType.WhisperOut:
+                    if (!text.StartsWith('/')) return null;
+                    text = text[1..];
+                    delimiter = " ";
+                    break;
+                case ChatType.Shout:
+                case ChatType.Shout2:
+                case ChatType.Shout3:
+                    text = text.TrimStart();
+                    if (!text.StartsWith("(!)", StringComparison.Ordinal)) return null;
+                    text = text[3..];
+                    break;
+                default:
+                    return null;
+            }
+            int end = text.IndexOf(delimiter, StringComparison.Ordinal);
+            if (end <= 0) return null;
+            string name = text[..end];
+            return Globals.ValidCharacterName(name) ? name : null;
+        }
+
         public void ReceiveChat(string text, ChatType type)
         {
             Color foreColour, backColour;
@@ -908,8 +944,9 @@ namespace Client.MirScenes.Dialogs
             if (StartIndex == History.Count - LineCount)
                 StartIndex += chat.Count;
 
+            string replyTo = ReplyName(text, type);
             for (int i = 0; i < chat.Count; i++)
-                FullHistory.Add(new ChatHistory { Text = chat[i], BackColour = backColour, ForeColour = foreColour, Type = type });
+                FullHistory.Add(new ChatHistory { Text = chat[i], ReplyTo = replyTo, BackColour = backColour, ForeColour = foreColour, Type = type });
 
             Update();
         }
@@ -994,15 +1031,9 @@ namespace Client.MirScenes.Dialogs
                 temp.MouseWheel += ChatPanel_MouseWheel;
                 ChatLines.Add(temp);
 
-                temp.Click += (o, e) =>
+                string name = History[i].ReplyTo;
+                if (name != null) temp.Click += (o, e) =>
                 {
-                    if (!(o is MirLabel l)) return;
-
-                    string[] parts = l.Text.Split(':', ' ');
-                    if (parts.Length == 0) return;
-
-                    string name = Regex.Replace(parts[0], "[^A-Za-z0-9]", "");
-
                     ChatTextBox.SetFocus();
                     ChatTextBox.Text = string.Format("/{0} ", name);
                     ChatTextBox.Visible = true;
@@ -1260,6 +1291,7 @@ namespace Client.MirScenes.Dialogs
         public class ChatHistory
         {
             public string Text;
+            public string ReplyTo;
             public Color ForeColour, BackColour;
             public ChatType Type;
         }
