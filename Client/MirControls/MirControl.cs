@@ -753,6 +753,10 @@ namespace Client.MirControls
                 AfterDraw.Invoke(this, EventArgs.Empty);
         }
 
+#if PORTABLE
+        // Losing capture cancels the press without dispatching a gameplay MouseUp.
+        internal void CancelPress() => Deactivate();
+#endif
         protected virtual void Deactivate()
         {
             if (ActiveControl != this)

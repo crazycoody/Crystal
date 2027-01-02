@@ -4,10 +4,61 @@ using Client;
 using Client.MirControls;
 using Client.MirScenes;
 using Client.Platform.Input;
+using Avalonia.Headless;
+using Avalonia.VisualTree;
+using AI = Avalonia.Input;
 
 internal static class PointerTests
 {
     private const MouseButtons Left = MouseButtons.Left, Right = MouseButtons.Right;
+
+    // Exercise the host as well as the scene. Releasing capture normally after
+    // MouseUp and losing it during a drag both raise PointerCaptureLost.
+    internal static void CheckHost(Action<bool, string> check)
+    {
+        Avalonia.AppBuilder.Configure<Client.Program>().UseHeadless(new()).SetupWithoutStarting();
+        Settings.FullScreen = false;
+        using var scene = new TestScene();
+        MirScene.ActiveScene = scene;
+        var panel = new MirControl { Parent = scene, Location = new Point(20, 20),
+            Size = new Size(100, 90), Movable = true };
+        int clicks = 0, doubles = 0, releases = 0;
+        panel.Click += (_, _) => clicks++;
+        panel.DoubleClick += (_, _) => doubles++;
+        panel.MouseUp += (_, _) => releases++;
+        Client.Program.Form = new CMain();
+        var window = Client.Program.Form.Window;
+        AI.IPointer pointer = null;
+        window.PointerPressed += (_, e) => pointer = e.Pointer;
+        try
+        {
+            window.Show();
+            var surface = window.GetVisualDescendants().OfType<FrameView>().Single();
+            surface.Present(Client.MirGraphics.DXManager.FrameBuffer);
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            var inside = new Avalonia.Point(35, 35);
+            window.MouseDown(inside, AI.MouseButton.Left);
+            check(panel.Moving && pointer?.Captured == surface,
+                $"Drag capture failed {pointer?.Captured} bounds {surface.Bounds}, game point {CMain.MPoint}.");
+            pointer.Capture(null);
+            window.MouseMove(new Avalonia.Point(100, 100));
+            window.MouseUp(inside, AI.MouseButton.Left);
+            check(!panel.Moving && panel.Location == new Point(20, 20) && clicks + doubles + releases == 0,
+                "Lost capture generated an action on the previous panel.");
+            for (int i = 0; i < 2; i++)
+            {
+                window.MouseDown(inside, AI.MouseButton.Left);
+                window.MouseUp(inside, AI.MouseButton.Left);
+            }
+            check(clicks == 1 && doubles == 1 && releases == 2 && pointer.Captured == null,
+                "Normal capture release erased the double click.");
+        }
+        finally
+        {
+            window.Close();
+            Client.Program.Form = null;
+        }
+    }
 
     // Mirror the desktop host's move/down, then click/up order without a native window.
     private static void Press(int x, int y, MouseButtons button)
@@ -57,6 +108,29 @@ internal static class PointerTests
             scene.DoubleClick += (_, _) => trace.Add("scene-double");
             var a = Add("A", 10);
             var b = Add("B", 50);
+            a.Movable = true;
+            Press(15, 15, Left);
+            check(a.Moving && MirControl.ActiveControl == a, "Unable to start drag.");
+            GameScene.CanRun = true;
+            MapControl.MapButtons = Right;
+            CMain.CMain_Deactivate(null, EventArgs.Empty);
+            CMain.CMain_MouseMove(null, new MouseEventArgs(MouseButtons.None, 0, 55, 15, 0));
+            check(!a.Moving && a.Location == new Point(10, 10) && MirControl.ActiveControl == null &&
+                  MirControl.MouseControl == b, "Interrupted drag continued after deactivation.");
+            check(!GameScene.CanRun && MapControl.MapButtons == MouseButtons.None,
+                "Deactivation left movement held.");
+            Release(15, 15, Left);
+            Expect("A-down");
+            Press(15, 15, Left);
+            CMain.CancelPointer();
+            Release(15, 15, Left);
+            check(!a.Moving && MirControl.ActiveControl == null, "Lost capture kept the drag active.");
+            Expect("A-down");
+            a.Movable = false;
+            Tap(55);
+            CMain.CMain_Deactivate(null, EventArgs.Empty);
+            Tap(55);
+            Expect("B-down B-click B-up B-down B-click B-up");
             Tap(15);
             Tap(55);
             Tap(56);

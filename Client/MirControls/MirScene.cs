@@ -27,13 +27,10 @@ namespace Client.MirControls
         private MouseButtons _pressedButton, _buttons;
         private long _lastClickTime;
 
-        private void ResetClicks()
+        internal void ResetClicks()
         {
-            if (_pressedControl != null && ActiveControl == _pressedControl)
-            {
-                _pressedControl.Moving = false;
-                ActiveControl = null;
-            }
+            if (_pressedControl != null && _pressedControl == ActiveControl)
+                _pressedControl.CancelPress();
             _pressedControl = _clickedControl = null;
             _pressedButton = _buttons = MouseButtons.None;
         }

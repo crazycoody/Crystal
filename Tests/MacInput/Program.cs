@@ -185,6 +185,7 @@ try
         "Disposing a scene before the first map left stale actors.");
     BigMapTests.Run(Check, PressEnter);
     PreferencesTests.Run(Check);
+    PointerTests.CheckHost(Check);
     Console.WriteLine($"PASS MacInput ({checks} checks)");
 }
 finally

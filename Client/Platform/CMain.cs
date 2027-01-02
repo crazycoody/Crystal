@@ -94,6 +94,13 @@ public partial class CMain
 
     private readonly WheelInput wheelInput = new();
 
+    internal static void CancelPointer()
+    {
+        MapControl.MapButtons = MouseButtons.None;
+        GameScene.CanRun = false;
+        MirScene.ActiveScene?.ResetClicks();
+    }
+
     private void ConnectInput()
     {
         MouseButtons held = MouseButtons.None;
@@ -107,9 +114,10 @@ public partial class CMain
         view.PointerExited += (_, _) => wheelInput.Reset();
         view.PointerCaptureLost += (_, _) =>
         {
+            // Capture(null) after a normal release must preserve double-click history.
+            if (held == MouseButtons.None) return;
             held = MouseButtons.None;
-            MapControl.MapButtons = MouseButtons.None;
-            GameScene.CanRun = false;
+            CancelPointer();
         };
         MouseEventArgs Mouse(AI.PointerEventArgs args, MouseButtons button)
         {

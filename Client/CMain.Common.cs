@@ -42,9 +42,13 @@ namespace Client
 
         public static KeyBindSettings InputKeys = new KeyBindSettings();
 
-        private static void CMain_Deactivate(object sender, EventArgs e)
+        internal static void CMain_Deactivate(object sender, EventArgs e)
         {
+#if PORTABLE
+            CancelPointer();
+#else
             MapControl.MapButtons = MouseButtons.None;
+#endif
             ResetKeys();
         }
 
