@@ -151,6 +151,8 @@ public partial class CMain
             };
             held &= ~button;
             var args = Mouse(e, button);
+            // The last keyboard event may belong to a different window or editor.
+            GameInput.UpdateModifiers(e.KeyModifiers);
             ReleasePointer(args);
             if (held == MouseButtons.None) e.Pointer.Capture(null);
         };

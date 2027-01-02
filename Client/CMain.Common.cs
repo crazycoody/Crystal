@@ -62,6 +62,7 @@ namespace Client
             heldSpellKey = Keys.None;
 #if PORTABLE
             captured.Clear();
+            Control.ModifierKeys = Keys.None;
 #endif
         }
 

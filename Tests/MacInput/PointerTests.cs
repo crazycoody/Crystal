@@ -52,6 +52,19 @@ internal static class PointerTests
             }
             check(clicks == 1 && doubles == 1 && releases == 2 && pointer.Captured == null,
                 "Normal capture release erased the double click.");
+
+            // Returning from another app may omit a key transition. The click
+            // must see the pointer event's modifiers even without keyboard input.
+            var seen = new List<Keys>();
+            panel.Click += (_, _) => seen.Add(Control.ModifierKeys);
+            foreach (var modifiers in new[] { AI.RawInputModifiers.Control, AI.RawInputModifiers.None })
+            {
+                CMain.Time += SystemInformation.DoubleClickTime + 1;
+                window.MouseDown(inside, AI.MouseButton.Left, modifiers);
+                window.MouseUp(inside, AI.MouseButton.Left, modifiers);
+            }
+            check(seen.SequenceEqual(new[] { Keys.Control, Keys.None }),
+                "The click inherited stale modifiers instead of the current pointer state.");
         }
         finally
         {

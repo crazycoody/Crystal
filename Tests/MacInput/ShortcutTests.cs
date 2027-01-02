@@ -10,6 +10,41 @@ using AI = Avalonia.Input;
 
 internal static class ShortcutTests
 {
+    internal static void CheckBagModifiers(Action<bool, string> check)
+    {
+        var user = GameScene.User = new UserObject(318) { Inventory = new UserItem[50] };
+        using var scene = new GameScene();
+        MirScene.ActiveScene = scene;
+        var bag = scene.InventoryDialog;
+        bag.Show();
+        var source = bag.Grid[0];
+        var target = bag.Grid[40];
+        user.Inventory[source.ItemSlot] = new UserItem(new ItemInfo { Index = 1, Name = "Vial", Type = ItemType.Potion })
+            { UniqueID = 1, Count = 1 };
+        var click = new MouseEventArgs(MouseButtons.Left, 1, 0, 0, 0);
+        void HoldControl() => CMain.CMain_KeyDown(null, GameInput.Translate(new AI.KeyEventArgs
+            { Key = AI.Key.LeftCtrl, KeyModifiers = AI.KeyModifiers.Control }));
+        foreach (Action reset in new Action[] { () => CMain.CMain_Deactivate(null, EventArgs.Empty), CMain.ResetKeys })
+        {
+            bag.RefreshInventory();
+            GameScene.SelectedCell = source;
+            HoldControl();
+            reset();
+            bag.ItemButton2.InvokeMouseClick(click);
+            check(target.Visible && !source.Locked && !target.Locked,
+                "A plain bag tab click after losing Control tried to move an item.");
+            check(!CMain.Ctrl && Control.ModifierKeys == Keys.None, "Game and inventory modifiers disagree.");
+        }
+        bag.RefreshInventory();
+        GameScene.SelectedCell = source;
+        HoldControl();
+        bag.ItemButton2.InvokeMouseClick(click);
+        check(!target.Visible && source.Locked && target.Locked && GameScene.SelectedCell == null,
+            "A genuine Control-click should reserve both slots until the server replies.");
+        check(source.Item != null && target.Item == null, "Client predicted a transfer before confirmation.");
+        CMain.ResetKeys();
+    }
+
     private static void CheckWheel(ChatDialog chat, KeyboardLayoutDialog panel, Action<bool, string> check)
     {
         var wheel = new WheelInput();

@@ -196,13 +196,16 @@ public static class GameInput
         return true;
     }
 
-    public static KeyEventArgs Translate(A.KeyEventArgs e)
+    internal static Keys UpdateModifiers(A.KeyModifiers state)
     {
         Keys modifiers = Keys.None;
-        if ((e.KeyModifiers & A.KeyModifiers.Control) != 0) modifiers |= Keys.Control;
-        if ((e.KeyModifiers & A.KeyModifiers.Alt) != 0) modifiers |= Keys.Alt;
-        if ((e.KeyModifiers & A.KeyModifiers.Shift) != 0) modifiers |= Keys.Shift;
+        if ((state & A.KeyModifiers.Control) != 0) modifiers |= Keys.Control;
+        if ((state & A.KeyModifiers.Alt) != 0) modifiers |= Keys.Alt;
+        if ((state & A.KeyModifiers.Shift) != 0) modifiers |= Keys.Shift;
         Control.ModifierKeys = modifiers;
-        return new KeyEventArgs(KeyMap.GetValueOrDefault(e.Key) | modifiers);
+        return modifiers;
     }
+
+    public static KeyEventArgs Translate(A.KeyEventArgs e) =>
+        new(KeyMap.GetValueOrDefault(e.Key) | UpdateModifiers(e.KeyModifiers));
 }
