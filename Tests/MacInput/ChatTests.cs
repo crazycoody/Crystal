@@ -114,6 +114,16 @@ internal static class ChatTests
             check(chat.LinkedItemButtons.Count == 2 && chat.LinkedItemButtons[0].Location == chat.ChatLines[1].Location &&
                   chat.LinkedItemButtons[1].Location.X > chat.LinkedItemButtons[0].Location.X,
                 "Item link buttons did not follow the displayed text.");
+            var second = chat.LinkedItemButtons[1];
+            var origin = chat.ChatLines[1].DisplayRectangle.Location;
+            int offset = TextRenderer.MeasureText(CMain.Graphics, "木剑 和 ", chat.ChatFont,
+                default, TextFormatFlags.NoPadding).Width;
+            check(second.IsMouseOver(new(origin.X + offset + Measure("木剑") / 2, origin.Y + 6)),
+                "The second title is outside the clickable link.");
+            second.InvokeMouseClick(EventArgs.Empty);
+            check(GameScene.HoverItem == item && scene.ItemLabel is { IsDisposed: false },
+                "Clicking the wrapped link did not show its item details.");
+            scene.CreateItemLabel(null);
             Receive("青_石: 价格 <买/卖> 参考", ChatType.Normal);
             check(chat.ChatLines.Single().Text.Contains("<买/卖>") && chat.LinkedItemButtons.Count == 0,
                 "Plain angled text became a link.");
