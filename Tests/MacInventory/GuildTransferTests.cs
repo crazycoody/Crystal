@@ -68,6 +68,32 @@ internal static class GuildTransferTests
                 check(user.CurrentBagWeight == 0 && target.Item == null && slots[0].Item?.UniqueID == item.UniqueID &&
                     !slots[0].Locked && !target.Locked, "Guild deposit failed to update weight or items.");
             }
+
+            // Other members' broadcasts update guild contents but cannot acknowledge our requests.
+            Move(slots[0], belt[0]);
+            Reply(1, 0, 75, 18);
+            check(slots[0].Item == null && slots[0].Locked && belt[0].Locked && user.CurrentBagWeight == 0,
+                "Another member's withdrawal cleared a local lock.");
+            Reply(4, 0, 0, 0);
+            check(!slots[0].Locked && !belt[0].Locked, "Local rejection left stale locks.");
+
+            belt[0].Item = Item(201);
+            user.RefreshStats();
+            Move(belt[0], slots[1]);
+            slots[2].Item = Item(202);
+            Move(slots[2], slots[3]);
+            Reply(0, 75, 1, 18, Item(301));
+            check(slots[1].Item?.UniqueID == 301 && slots[1].Locked && belt[0].Locked &&
+                belt[0].Item?.UniqueID == 201, "A shared deposit acknowledged a pending local deposit.");
+            Reply(2, 2, 3, 18, Item(202));
+            check(slots[2].Item == null && slots[3].Item?.UniqueID == 202 && slots[2].Locked && slots[3].Locked,
+                "Another member's move cleared local reservations.");
+            Reply(5, 2, 3, 0);
+            check(!slots[2].Locked && !slots[3].Locked && slots[1].Locked && belt[0].Locked,
+                "One rejection unlocked an independent transfer.");
+            Reply(3, 0, 1, 0);
+            check(!slots[1].Locked && !belt[0].Locked && user.CurrentBagWeight == belt[0].Item.Weight,
+                "Deposit rejection did not preserve our item and weight.");
         }
         finally
         {

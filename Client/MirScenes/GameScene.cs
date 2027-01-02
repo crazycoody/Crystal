@@ -5932,6 +5932,9 @@ namespace Client.MirScenes
 
         private void GuildStorageItemChange(S.GuildStorageItemChange p)
         {
+            // Successful changes are broadcast to all members. Rejections go
+            // only to the requesting player and do not carry an actor id.
+            bool own = p.User == User.Id;
             MirItemCell fromCell = null;
             MirItemCell toCell = null;
             switch (p.Type)
@@ -5941,10 +5944,10 @@ namespace Client.MirScenes
 
                     if (toCell == null) return;
 
-                    toCell.Locked = false;
                     toCell.Item = p.Item.Item;
                     Bind(toCell.Item);
-                    if (p.User != User.Id) return;
+                    if (!own) return;
+                    toCell.Locked = false;
                     fromCell = p.From < User.BeltIdx ? BeltDialog.Grid[p.From] : InventoryDialog.Grid[p.From - User.BeltIdx];
                     fromCell.Locked = false;
                     if (fromCell != null)
@@ -5955,13 +5958,12 @@ namespace Client.MirScenes
                     fromCell = GuildDialog.StorageGrid[p.From];
 
                     if (fromCell == null) return;
-                    fromCell.Locked = false;
-
-                    if (p.User != User.Id)
+                    if (!own)
                     {
                         fromCell.Item = null;
                         return;
                     }
+                    fromCell.Locked = false;
                     toCell = p.To < User.BeltIdx ? BeltDialog.Grid[p.To] : InventoryDialog.Grid[p.To - User.BeltIdx];
                     if (toCell == null) return;
                     toCell.Locked = false;
@@ -5976,8 +5978,11 @@ namespace Client.MirScenes
 
                     if (toCell == null || fromCell == null) return;
 
-                    toCell.Locked = false;
-                    fromCell.Locked = false;
+                    if (own)
+                    {
+                        toCell.Locked = false;
+                        fromCell.Locked = false;
+                    }
                     fromCell.Item = toCell.Item;
                     toCell.Item = p.Item.Item;
 
