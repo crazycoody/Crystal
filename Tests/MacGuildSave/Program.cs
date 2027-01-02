@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Diagnostics;
+using System.Drawing;
 using System.Text.Json.Nodes;
 using Server;
 using Server.MirDatabase;
@@ -25,8 +26,26 @@ try
         File.Copy(Path.Combine(database, "Maps", file), Path.Combine(Settings.MapPath, file));
     var world = Envir.Main;
     Check(world.LoadDB(), "Jev load");
-    var map = world.MapInfoList.Single(m => m.FileName == "0");
-    var spawn = map.SafeZones.First(s => s.StartPoint).Location;
+    var bind = world.MapInfoList.Single(m => m.FileName == "0");
+    var spawn = bind.SafeZones.First(s => s.StartPoint).Location;
+
+    // These one-HP test members need a real safe zone away from monster spawns.
+    // Keep the original Bichon bind and use the ordinary Mongchon map for login.
+    var map = world.MapInfoList.Single(m => m.FileName == "3");
+    var room = new Map(map);
+    Check(!map.NoReconnect && room.Load(), "Cannot load the guild test map");
+    var first = new Point(848, 674);
+    var second = new Point(849, 674);
+    foreach (var position in new[] { first, second })
+    {
+        Check(room.ValidPoint(position) && room.GetSafeZone(position) != null &&
+            !map.Respawns.Any(r => Functions.InRange(r.Location, position, r.Spread + Globals.DataRange)) &&
+            !world.NPCInfoList.Any(n => n.MapIndex == map.Index && n.Location == position) &&
+            !map.Movements.Any(m => m.Source == position) &&
+            !world.MapInfoList.SelectMany(m => m.Movements).Any(m => m.MapIndex == map.Index && m.Destination == position),
+            $"Unsafe guild test position: {map.FileName} {position}");
+    }
+    Console.WriteLine($"GUILD_ZONE_PASS map={map.FileName} warrior={first} wizard={second} bind={spawn}");
     var account = new AccountInfo
     {
         AccountID = "TestWarrior", Password = "Example12", Index = ++world.NextAccountID, CreationIP = "127.0.0.1", CreationDate = DateTime.Now
@@ -35,7 +54,7 @@ try
     {
         Index = ++world.NextCharacterID, Name = "初行者0", HP = 1, AccountInfo = account, Heroes = new HeroInfo[1],
         CreationIP = "127.0.0.1", CreationDate = DateTime.Now, LastLoginDate = DateTime.Now, LastLogoutDate = DateTime.Now,
-        Level = 1, CurrentMapIndex = map.Index, CurrentLocation = spawn, BindMapIndex = map.Index, BindLocation = spawn
+        Level = 1, CurrentMapIndex = map.Index, CurrentLocation = first, BindMapIndex = bind.Index, BindLocation = spawn
     };
     account.Characters.Add(owner);
     world.AccountList.Add(account);
@@ -191,7 +210,7 @@ try
                 Index = ++world.NextCharacterID, Name = "初行者1", Class = MirClass.Wizard, Gender = MirGender.Female,
                 HP = 1, Level = 1, AccountInfo = peer, Heroes = new HeroInfo[1], GuildIndex = guild.GuildIndex,
                 CreationIP = "127.0.0.1", CreationDate = DateTime.Now, LastLoginDate = DateTime.Now, LastLogoutDate = DateTime.Now,
-                CurrentMapIndex = map.Index, CurrentLocation = new(spawn.X + 1, spawn.Y), BindMapIndex = map.Index, BindLocation = spawn
+                CurrentMapIndex = map.Index, CurrentLocation = second, BindMapIndex = bind.Index, BindLocation = spawn
             };
             peer.Characters.Add(wizard);
             world.AccountList.Add(peer);
