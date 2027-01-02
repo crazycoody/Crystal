@@ -23,7 +23,12 @@ public partial class CMain
             case 12:
                 if (!guild.Visible) throw new InvalidOperationException("Guild dialog did not open.");
                 if (guild.NoticeChanged) return;
-                if (guild.Notice.Text != "备份恢复") throw new InvalidOperationException("Guild notice changed.");
+                var lines = guild.Notice.MultiText;
+                if (lines.Length != 25 || lines[0] != "备份恢复" || lines[^1] != "行会公告 25")
+                    throw new InvalidOperationException("Guild notice changed.");
+                AccountClick(guild.NoticeDownButton);
+                if (guild.NoticeScrollIndex != 0) throw new InvalidOperationException("One-page notice scrolled.");
+                Console.WriteLine("GUILD_NOTICE_PASS lines=25");
                 AccountClick(guild.MembersButton);
                 AccountAdvance(13);
                 break;

@@ -82,7 +82,8 @@ try
             member.Name == owner.Name && member.Id == owner.Index && !member.Online, "Guild membership");
         Check(stored?.Item.Info == potion && stored.Item.UniqueID == item.UniqueID &&
             stored.Item.Count == 3 && stored.UserId == owner.Index, "Guild storage");
-        Check(guild.Notice.Single() == notice && guild.Gold == gold, "Guild notice or gold");
+        var expected = notice == "备份恢复" ? FullNotice() : new List<string> { notice };
+        Check(guild.Notice.SequenceEqual(expected) && guild.Gold == gold, "Guild notice or gold");
     }
 
     using (var save = Restart())
@@ -132,7 +133,7 @@ try
     using (var save = Restart())
     {
         Verify("第二份公告", 456);
-        world.Guilds.Single().Info.Notice[0] = "备份恢复";
+        world.Guilds.Single().Info.Notice = FullNotice();
         save.Commit(world.SerializeAccounts());
     }
     using (Restart()) Verify("备份恢复", 456);
@@ -176,6 +177,9 @@ finally
     Environment.CurrentDirectory = original;
     temp.Delete(recursive: true);
 }
+
+// Exactly one page exercises the zero-scroll boundary in the original dialog.
+static List<string> FullNotice() => ["备份恢复", .. Enumerable.Range(2, 24).Select(i => $"行会公告 {i}")];
 
 static void Check(bool success, string message)
 {
