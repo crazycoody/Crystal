@@ -99,7 +99,7 @@ namespace Client.MirScenes.Dialogs
         public MirButton StorageGoldAdd, StorageGoldRemove, StorageGoldIcon;
         public MirItemCell[] StorageGrid;
         public MirButton StorageUpButton, StorageDownButton, StoragePositionBar;
-        public int StorageIndex = 1;
+        public int StorageIndex;
         #endregion
 
         #region RankPagePub
@@ -692,13 +692,7 @@ namespace Client.MirScenes.Dialogs
                 PressedIndex = 199,
                 Sound = SoundList.ButtonA
             };
-            StorageUpButton.Click += (o, e) =>
-            {
-                if (StorageIndex == 0) return;
-                StorageIndex--;
-                UpdateStorage();
-                StorageUpdatePositionBar();
-            };
+            StorageUpButton.Click += (o, e) => ScrollStorage(StorageIndex - 1);
 
             StorageDownButton = new MirButton
             {
@@ -712,13 +706,7 @@ namespace Client.MirScenes.Dialogs
                 PressedIndex = 209,
                 Sound = SoundList.ButtonA
             };
-            StorageDownButton.Click += (o, e) =>
-            {
-                if (StorageIndex >= 6) StorageIndex = 5;
-                StorageIndex++;
-                UpdateStorage();
-                StorageUpdatePositionBar();
-            };
+            StorageDownButton.Click += (o, e) => ScrollStorage(StorageIndex + 1);
 
             StoragePositionBar = new MirButton
             {
@@ -1859,60 +1847,26 @@ namespace Client.MirScenes.Dialogs
 
         #region StorageCode
 
+        private const int StorageLastRow = 14 - 8;
+        private int StorageTravel => StorageDownButton.Location.Y - 20 - ScrollTop;
+
         public void StoragePositionBar_OnMoving(object sender, MouseEventArgs e)
         {
-            int x = 337;
-            int y = StoragePositionBar.Location.Y;
-
-            if (y >= StorageDownButton.Location.Y - 20) y = StorageDownButton.Location.Y - 20;
-            if (y < 16) y = 16;
-
-            int location = y - 16;
-            int interval = 289 / 8;
-
-            double yPoint = location / interval;
-
-            StorageIndex = Convert.ToInt16(Math.Floor(yPoint));
-            if (StorageIndex > 6) StorageIndex = 6;
-            if (StorageIndex <= 0) StorageIndex = 0;
-            UpdateStorage();
-
-            StoragePositionBar.Location = new Point(x, y);
+            int offset = Math.Clamp(StoragePositionBar.Location.Y - ScrollTop, 0, StorageTravel);
+            ScrollStorage((int)Math.Round((double)offset * StorageLastRow / StorageTravel));
         }
 
         private void StoragePanel_MouseWheel(object sender, MouseEventArgs e)
         {
             int count = e.Delta / SystemInformation.MouseWheelScrollDelta;
-
-            if (StorageIndex == 0 && count >= 0) return;
-            if (StorageIndex == 6 && count <= 0) return;
-
-            StorageIndex -= count;
-
-            if (StorageIndex < 0) StorageIndex = 0;
-            if (StorageIndex > 6) StorageIndex = 6;
-
-            UpdateStorage();
-
-            StorageUpdatePositionBar();
+            if (count != 0) ScrollStorage(StorageIndex - count);
         }
 
-        private void StorageUpdatePositionBar()
+        private void ScrollStorage(int requested)
         {
-
-            int interval = 289 / 6;
-
-            int x = 337;
-            int y = 16 + (StorageIndex * interval);
-
-            if (y >= StorageDownButton.Location.Y - 20) y = StorageDownButton.Location.Y - 20;
-            if (y <= 16) y = 16;
-
-            StoragePositionBar.Location = new Point(x, y);
-        }
-
-        public void UpdateStorage()
-        {
+            StorageIndex = Math.Clamp(requested, 0, StorageLastRow);
+            int offset = (int)Math.Round((double)StorageIndex * StorageTravel / StorageLastRow);
+            StoragePositionBar.Location = new Point(337, ScrollTop + offset);
             for (int x = 0; x < 8; x++)
             {
                 for (int y = 0; y < 14; y++)

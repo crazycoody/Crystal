@@ -54,5 +54,33 @@ internal static class GuildScrollTests
         guild.NoticeChange(["替换公告"]);
         check(guild.NoticeScrollIndex == 0 && guild.NoticePositionBar.Location.Y == 16,
             "A shorter notice retained the previous scrollbar position.");
+
+        guild.StoragePage.Visible = true;
+        void CheckRows(int start)
+        {
+            var shown = guild.StorageGrid.Where(c => c.Visible).Select(c => c.ItemSlot);
+            check(shown.SequenceEqual(Enumerable.Range(start * 8, 64)) &&
+                guild.StorageGrid[start * 8].Location.Y == 20,
+                $"Guild storage should show rows {start} to {start + 7}, got {guild.StorageIndex}.");
+        }
+        CheckRows(0);
+        for (int i = 1; i <= 6; i++)
+        {
+            guild.StorageDownButton.InvokeMouseClick(EventArgs.Empty);
+            CheckRows(i);
+            int y = guild.StoragePositionBar.Location.Y;
+            Drag(guild.StoragePositionBar, y);
+            CheckRows(i);
+        }
+        guild.StorageDownButton.InvokeMouseClick(EventArgs.Empty);
+        CheckRows(6);
+        guild.StoragePage.OnMouseWheel(new(MouseButtons.None, 0, 0, 0, 360));
+        CheckRows(3);
+        Drag(guild.StoragePositionBar, 0);
+        CheckRows(0);
+        guild.StorageUpButton.InvokeMouseClick(EventArgs.Empty);
+        CheckRows(0);
+        Drag(guild.StoragePositionBar, 320);
+        CheckRows(6);
     }
 }

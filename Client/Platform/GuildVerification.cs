@@ -39,7 +39,10 @@ public partial class CMain
                 if (GameScene.GuildStorage.All(item => item == null)) return;
                 if (guild.StorageIndex < 6)
                 {
+                    int previous = guild.StorageIndex;
                     AccountClick(guild.StorageDownButton);
+                    if (guild.StorageIndex != previous + 1 || !guild.StorageGrid[(previous + 1) * 8].Visible)
+                        throw new InvalidOperationException("Guild storage skipped a row.");
                     AccountAdvance(14);
                     return;
                 }
