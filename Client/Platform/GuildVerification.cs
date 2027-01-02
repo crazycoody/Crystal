@@ -57,12 +57,21 @@ public partial class CMain
                     return;
                 }
                 CheckItem(slot);
+                AccountClick(vault);
+                if (GameScene.SelectedCell != vault) throw new InvalidOperationException("Guild selection failed.");
+                AccountClick(guild.StorageUpButton);
+                if (vault.Visible || GameScene.SelectedCell != null)
+                    throw new InvalidOperationException("A hidden guild slot remained selected.");
+                AccountClick(guild.StorageDownButton);
+                CheckItem(slot);
+                Console.WriteLine($"GUILD_SELECTION_PASS slot={slot}");
                 if (restoring && !scene.InventoryDialog.Visible)
                 {
                     CMain_KeyDown(this, new KeyEventArgs(Keys.I));
                     CMain_KeyUp(this, new KeyEventArgs(Keys.I));
                 }
                 AccountAdvance(15);
+                next = Time + SystemInformation.DoubleClickTime + 1;
                 break;
             case 15:
                 Transfer(vault, personal, 16);

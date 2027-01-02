@@ -116,6 +116,38 @@ internal static class GuildTransferTests
             Reply(2, 3, 1, 17, Item(202));
             check(slots[1].Item?.UniqueID == 202 && slots[3].Item?.UniqueID == 301,
                 "A valid guild swap lost its source or destination.");
+
+            void Select(MirItemCell cell)
+            {
+                cell.OnMouseClick(click);
+                check(GameScene.SelectedCell == cell, $"Failed to select guild slot {cell.ItemSlot}.");
+            }
+            Select(slots[1]);
+            guild.StorageDownButton.InvokeMouseClick(EventArgs.Empty);
+            check(GameScene.SelectedCell == null && !slots[1].Visible, "Hidden guild selection survived scrolling.");
+            slots[9].Item = Item(401);
+            Select(slots[9]);
+            guild.StorageUpButton.InvokeMouseClick(EventArgs.Empty);
+            check(GameScene.SelectedCell == slots[9] && slots[9].Visible, "Scroll cancelled a visible selection.");
+            guild.LeftDialog(1);
+            check(GameScene.SelectedCell == null, "Hidden guild selection survived tab change.");
+            guild.LeftDialog(2);
+            Select(slots[9]);
+            guild.Hide();
+            check(GameScene.SelectedCell == null, "Closing the guild window retained the selected slot.");
+            guild.Visible = true;
+            Select(slots[9]);
+            scene.CreateItemLabel(slots[9].Item);
+            Reply(1, 9, 6, 18);
+            check(GameScene.SelectedCell == null && GameScene.HoverItem == null && scene.ItemLabel == null,
+                "A withdrawn item remained selected or visible in the tooltip.");
+            Select(slots[1]);
+            Reply(2, 3, 1, 18, slots[3].Item);
+            check(GameScene.SelectedCell == null && slots[1].Item?.UniqueID == 301,
+                "A replaced guild item inherited the previous selection.");
+            Select(belt[0]);
+            guild.Hide();
+            check(GameScene.SelectedCell == belt[0], "Closing guild storage cleared an unrelated bag selection.");
         }
         finally
         {

@@ -10,6 +10,22 @@ namespace Client.MirControls
 {
     public sealed class MirItemCell : MirImageControl
     {
+        private void ClearGuildSelection()
+        {
+            if (GameScene.SelectedCell == this) GameScene.SelectedCell = null;
+            if (GameScene.HoverItem != null && GameScene.HoverItem == Item)
+            {
+                GameScene.Scene?.DisposeItemLabel();
+                GameScene.HoverItem = null;
+            }
+        }
+
+        protected override void OnVisibleChanged()
+        {
+            if (GridType == MirGridType.GuildStorage && !Visible) ClearGuildSelection();
+            base.OnVisibleChanged();
+        }
+
         public UserItem Item
         {
             get
@@ -32,6 +48,10 @@ namespace Client.MirControls
             }
             set
             {
+                // A guild broadcast can replace a selected stack without a local click.
+                if (GridType == MirGridType.GuildStorage && Item?.UniqueID != value?.UniqueID)
+                    ClearGuildSelection();
+
                 if (GridType == MirGridType.DropPanel)
                     NPCDropDialog.TargetItem = value;
                 else if (GridType == MirGridType.Renting)
