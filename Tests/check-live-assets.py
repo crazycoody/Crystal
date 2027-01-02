@@ -88,6 +88,7 @@ def main():
         if not cache or not 0 < int(cache[2]) <= int(cache[3]):
             raise RuntimeError(f"{name}: missing or invalid sprite counters")
         print(f"PASS {name} {cache[0]}", flush=True)
+        return text
 
     config = configparser.ConfigParser(interpolation=None, strict=False)
     config.read(db / "Configs/Setup.ini", encoding="utf-8-sig")
@@ -126,7 +127,13 @@ def main():
                           ("return-withdraw", "STORAGE_RESTORE_PASS")):
         run(phase, "Warrior", [marker], session=phase, profile="accounts-Warrior")
     run("Warrior", "Warrior", ["BASIC_ATTACK_PASS hits=3 ", "HALF_MOON_PASS", "POTION_PASS", "MAP_SEARCH_PASS"])
-    run("Wizard", "Wizard", ["HELP_PASS", "TRADE_PASS"])
+    sale = run("Wizard", "Wizard", ["HELP_PASS", "TRADE_PASS"], session="play")
+    sold = re.search(r"^SOLD True id=(\d+) quantity=2$", sale, re.M)
+    if not sold:
+        raise RuntimeError("Missing successful shop sale")
+    for phase, marker in (("buy-used", "USED_PURCHASE_PASS"), ("return-used", "USED_RESTORE_PASS")):
+        run(phase, "Wizard", ["RESTORE_PASS", f"{marker} id={sold[1]} count=2 "],
+            session=phase, profile="Wizard")
     run("Taoist", "Taoist", ["QUEST_PASS"])
     run("Assassin", "Assassin", ["CLASS_SKILL_PASS Assassin hits=2", "DOUBLE_SLASH_LABELS_PASS"])
     run("Archer", "Archer", ["TRAVEL_PASS destinations=6 transfers=11"])

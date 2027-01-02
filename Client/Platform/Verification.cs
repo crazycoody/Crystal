@@ -246,7 +246,7 @@ public partial class CMain
             VerifyWorld(scene, me, Click, Hover, Advance);
             return;
         }
-        if (Program.VerifySession is "resume" or "reward" or "return-hunt" or "return-revive")
+        if (Program.VerifySession is "buy-used" or "return-used" or "resume" or "reward" or "return-hunt" or "return-revive")
         {
             VerifyRestore(scene,me);
             return;

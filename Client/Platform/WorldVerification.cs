@@ -78,6 +78,7 @@ public partial class CMain
         var variant = scene.NPCSubGoodsDialog;
         var sell = scene.NPCDropDialog;
         var map = scene.MapControl;
+        bool used = Program.VerifySession == "buy-used";
         bool travel = Expected == MirClass.Archer;
         bool returning = (routeIndex & 1) != 0;
         var route = Routes[Program.VerifySession == "cave" ? 1 : routeIndex/2];
@@ -179,6 +180,16 @@ public partial class CMain
                 break;
             case 33:
                 if (!shop.Visible || !sell.Visible || !scene.InventoryDialog.Visible || sell.PType != PanelType.Sell) return;
+                if (Program.VerifySession == "return-used")
+                {
+                    var owned = me.Inventory.Single(i => i?.Info.Name == "(MP)DrugSmall");
+                    if (owned.Count != 2 || shop.Goods.Any(i => !i.IsShopItem) ||
+                        !shop.Goods.Any(i => i.Info.Name == owned.Info.Name))
+                        throw new InvalidOperationException("Sold-out stock returned or shop list missing.");
+                    Console.WriteLine($"USED_RESTORE_PASS id={owned.UniqueID} count={owned.Count} gold={GameScene.Gold}");
+                    Passed(me);
+                    break;
+                }
                 Snapshot("store");
                 var row = shop.Cells.FirstOrDefault(c => c.Visible && c.Item?.Info.Name == "(MP)DrugSmall");
                 if (row == null) return;
@@ -193,19 +204,22 @@ public partial class CMain
             case 35:
                 if (!variant.Visible) return;
                 Snapshot("variants");
-                var pack = variant.Cells.FirstOrDefault(c => c.Visible && c.Item?.Count == 5);
+                var pack = variant.Cells.FirstOrDefault(c => c.Visible && c.Item?.Count == (used ? 2 : 5) &&
+                    c.Item.IsShopItem != used);
+                if (used && pack == null) throw new InvalidOperationException("Sold stack missing from used goods.");
                 if (pack == null) return;
                 click(pack);
                 advance(160);
                 break;
             case 36:
-                if (variant.SelectedItem?.Count != 5) return;
+                if (variant.SelectedItem?.Count != (used ? 2 : 5)) return;
+                if (used) soldId = variant.SelectedItem.UniqueID;
                 click(variant.BuyButton);
                 advance(200);
                 break;
             case 37:
                 if (scene.Controls.OfType<MirAmountBox>().LastOrDefault() is not { } quantity) return;
-                if (quantity.Amount != 5) throw new InvalidOperationException("Wrong purchase default");
+                if (quantity.Amount != (used ? 2 : 5) || used && quantity.MaxAmount != 2) throw new InvalidOperationException("Wrong purchase default");
                 quantity.InputTextBox.Text = "0";
                 if (quantity.OKButton.Visible) throw new InvalidOperationException("Zero quantity accepted");
                 quantity.InputTextBox.Text = "2";
@@ -213,7 +227,7 @@ public partial class CMain
                 break;
             case 38:
                 var box = scene.Controls.OfType<MirAmountBox>().Last();
-                if (box.Amount != 2 || !box.OKButton.Visible || variant.SelectedItem.Count != 5) return;
+                if (box.Amount != 2 || !box.OKButton.Visible || variant.SelectedItem.Count != (used ? 2 : 5)) return;
                 var quote = variant.SelectedItem.Clone();
                 quote.Count = 2;
                 quoted = (uint)(quote.Price() * (double)GameScene.NPCRate);
@@ -226,6 +240,15 @@ public partial class CMain
                     paid != quoted || GameScene.Gold != goldBefore - paid) return;
                 acquired = scene.InventoryDialog.GetCell(purchase.UniqueID) ?? scene.BeltDialog.GetCell(purchase.UniqueID);
                 if (acquired?.Item?.Count != 2) return;
+                if (used)
+                {
+                    if (purchase.UniqueID != soldId || acquired.Item.UniqueID != soldId)
+                        throw new InvalidOperationException("Used goods identity changed.");
+                    if (shop.Goods.Any(i => !i.IsShopItem)) return;
+                    Console.WriteLine($"USED_PURCHASE_PASS id={soldId} count={purchase.Count} debit={paid} gold={GameScene.Gold}");
+                    Passed(me);
+                    break;
+                }
                 soldId = acquired.Item.UniqueID;
                 quoted = acquired.Item.Price()/2;
                 Snapshot("bought");

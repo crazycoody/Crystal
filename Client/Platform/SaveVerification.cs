@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+using Client.MirNetwork;
 using Client.MirObjects;
 using Client.MirScenes;
 using System.Text.Json;
@@ -36,7 +37,8 @@ public partial class CMain
             {
                 "return-hunt" => "hunt",
                 "return-revive" => "revive",
-                "resume" => "play",
+                "resume" or "buy-used" => "play",
+                "return-used" => "buy-used",
                 _ => "resume"
             };
             string path = Path.Combine(Program.VerifyRoot, before, Expected.ToString(), "progress.json");
@@ -76,6 +78,15 @@ public partial class CMain
         Snapshot("restored");
         Console.WriteLine($"RESTORE_PASS {me.Class} map={profile.Map} x={profile.X} y={profile.Y} " +
             $"gold={GameScene.Gold} XP={me.Experience} key={profile.SkillKey} active={me.CurrentQuests.Count} finished={me.CompletedQuests.Count}");
+        if (Program.VerifySession is "buy-used" or "return-used")
+        {
+            if (Expected != MirClass.Wizard) throw new InvalidOperationException("Expected the shop verification profile.");
+            Network.Received -= Observe;
+            Network.Received += ObserveWorld;
+            step = 30;
+            next = Time + 200;
+            return;
+        }
         if (Expected == MirClass.Taoist && Program.VerifySession == "resume")
         {
             if (!me.CurrentQuests.Any(q => q.Id == 1 && q.Completed) ||

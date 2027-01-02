@@ -9,7 +9,7 @@ using Server.MirEnvir;
 // working copy, including its normal database writes and rotating backups.
 sealed class LocalSave : IDisposable
 {
-    const int AccountsOnlyFormat = 1, GuildFormat = 2;
+    const int AccountsOnlyFormat = 1, GuildFormat = 2, GoodsFormat = 3;
     const string Profiles = "Profiles", Accounts = "Accounts";
     const string AccountFile = "Server.MirADB";
     const string ManifestFile = "save.json";
@@ -22,9 +22,62 @@ sealed class LocalSave : IDisposable
     readonly Dictionary<int, string> loadedHashes = new();
     Dictionary<int, string>? currentMaps;
     GuildSnapshot? currentGuilds;
+    GoodsSnapshot? currentGoods;
     record Manifest(int Format, int Version, int CustomVersion, string Database, string Current, string? Previous,
         Dictionary<int, string>? Maps = null, Dictionary<int, string>? PreviousMaps = null, string? Kind = null,
-        GuildSnapshot? Guilds = null, GuildSnapshot? PreviousGuilds = null);
+        GuildSnapshot? Guilds = null, GuildSnapshot? PreviousGuilds = null,
+        GoodsSnapshot? Goods = null, GoodsSnapshot? PreviousGoods = null);
+
+    // Keyed by NPC index, just like Envir.SaveGoods. A merchant's private BuyBack
+    // becomes public stock only when the original server settles it.
+    sealed record GoodsSnapshot(Dictionary<int, byte[]> Files, string Hash)
+    {
+        static string Digest(string accountHash, Dictionary<int, byte[]> files)
+        {
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            hash.AppendData(Convert.FromHexString(accountHash));
+            Span<byte> key = stackalloc byte[4];
+            foreach (var (index, bytes) in files.OrderBy(pair => pair.Key))
+            {
+                BinaryPrimitives.WriteInt32LittleEndian(key, index);
+                hash.AppendData(key);
+                hash.AppendData(SHA256.HashData(bytes));
+            }
+            return Convert.ToHexString(hash.GetHashAndReset());
+        }
+
+        public static GoodsSnapshot Empty(string accountHash) => new([], Digest(accountHash, []));
+
+        public static GoodsSnapshot? Capture(string accountHash, GoodsSnapshot? previous)
+        {
+            // Maps open on demand. Preserve shops that haven't been visited this
+            // session. StopEnvir clears MapList after settlement but retains NPCs.
+            var files = previous == null ? new Dictionary<int, byte[]>() : new(previous.Files);
+            foreach (var npc in Envir.Main.NPCs)
+            {
+                if (!npc.NeedSave) continue;
+                int index = npc.Info.Index;
+                if (npc.UsedGoods.Count == 0) files.Remove(index);
+                else files[index] = Envir.SerializeGoods(npc);
+            }
+            if (files.Count == 0 && previous == null) return null;
+            return new GoodsSnapshot(files, Digest(accountHash, files));
+        }
+
+        public void Validate(string accountHash)
+        {
+            if (Files == null || Files.Any(pair => pair.Key < 0 || pair.Value == null || pair.Value.Length < 16) ||
+                Hash != Digest(accountHash, Files))
+                throw new InvalidDataException("商店库存校验失败，请恢复备份。");
+        }
+
+        public void Restore()
+        {
+            Directory.CreateDirectory(Settings.GoodsPath);
+            foreach (var (index, bytes) in Files)
+                File.WriteAllBytes(Path.Combine(Settings.GoodsPath, index + ".msd"), bytes);
+        }
+    }
 
     // MirADB contains only the guild count and counter. Keep the matching native
     // .mgd files in the atomic manifest, in the same order as Envir.LoadGuilds.
@@ -169,6 +222,7 @@ sealed class LocalSave : IDisposable
 
         byte[] data = ReadChecked(out _);
         currentHash = Hash(data);
+        currentGoods?.Restore();
         currentGuilds?.Restore();
         File.WriteAllBytes(Envir.AccountPath, data);
         return true;
@@ -181,7 +235,7 @@ sealed class LocalSave : IDisposable
         Manifest? manifest;
         try { manifest = JsonSerializer.Deserialize<Manifest>(File.ReadAllBytes(manifestPath)); }
         catch (JsonException e) { throw new InvalidDataException("存档校验文件损坏，请恢复备份。", e); }
-        if (manifest == null || manifest.Format is not (AccountsOnlyFormat or GuildFormat) || manifest.Version != Envir.Version ||
+        if (manifest == null || manifest.Format is not (AccountsOnlyFormat or GuildFormat or GoodsFormat) || manifest.Version != Envir.Version ||
             manifest.CustomVersion != Envir.CustomVersion)
             throw new InvalidDataException("本机存档与当前服务端版本不兼容。");
         // Before account mode, all v1 saves were five-profile worlds.
@@ -210,6 +264,18 @@ sealed class LocalSave : IDisposable
         guilds?.Validate(digest, count);
         if (currentHash != null && currentGuilds?.Hash != guilds?.Hash)
             throw new InvalidDataException("运行期间行会存档已改变，已取消写入。");
+        var goods = latest ? manifest.Goods : manifest.PreviousGoods;
+        if (manifest.Format == GoodsFormat)
+        {
+            if (manifest.Goods == null || (manifest.Previous != null) != (manifest.PreviousGoods != null))
+                throw new InvalidDataException("存档缺少商店库存，请恢复完整备份。");
+            goods!.Validate(digest);
+        }
+        else if (manifest.Goods != null || manifest.PreviousGoods != null)
+            throw new InvalidDataException("商店库存存档版本不符。");
+        if (currentHash != null && currentGoods?.Hash != goods?.Hash)
+            throw new InvalidDataException("运行期间商店库存已改变，已取消写入。");
+        currentGoods = goods;
         currentGuilds = guilds;
         metadata = manifest;
         if (currentMaps != null)
@@ -223,10 +289,12 @@ sealed class LocalSave : IDisposable
     // durable and its live guilds may now be ticking. Only seed a new world here.
     public void CommitInitial()
     {
-        if (currentHash == null) Commit(File.ReadAllBytes(Envir.AccountPath));
+        if (currentHash == null) Commit(File.ReadAllBytes(Envir.AccountPath), initial: true);
     }
 
-    public void Commit(byte[] data)
+    public void Commit(byte[] data) => Commit(data, initial: false);
+
+    void Commit(byte[] data, bool initial)
     {
         if (databaseHash == null) throw new InvalidOperationException();
         Manifest? existing = null;
@@ -235,16 +303,26 @@ sealed class LocalSave : IDisposable
             throw new IOException("存档目录内容已改变。");
         var nextHash = Hash(data);
         var guilds = GuildSnapshot.Capture(nextHash, GuildCount(data));
+        var goods = initial ? null : GoodsSnapshot.Capture(nextHash, currentGoods);
         if (nextHash == currentHash)
         {
-            if (guilds?.Hash == currentGuilds?.Hash) return;
-            // Guild-only edits (e.g. notices) don't rotate an unchanged MirADB.
-            // Retain the other account generation and its own matching guilds.
+            if (guilds?.Hash == currentGuilds?.Hash && goods?.Hash == currentGoods?.Hash) return;
+            // World-only edits must not rotate the player's account backup. On
+            // first upgrade, bind an explicit empty shop set to the older roster.
             var updated = existing!.Current == nextHash
-                ? existing with { Guilds = guilds }
-                : existing with { PreviousGuilds = guilds };
+                ? existing with { Guilds = guilds, Goods = goods }
+                : existing with { PreviousGuilds = guilds, PreviousGoods = goods };
+            if (goods != null && updated.Format != GoodsFormat)
+                updated = updated with
+                {
+                    Format = GoodsFormat,
+                    Goods = updated.Goods ?? GoodsSnapshot.Empty(updated.Current),
+                    PreviousGoods = updated.Previous == null ? null :
+                        updated.PreviousGoods ?? GoodsSnapshot.Empty(updated.Previous)
+                };
             Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(updated));
             currentGuilds = guilds;
+            currentGoods = goods;
             return;
         }
 
@@ -252,13 +330,20 @@ sealed class LocalSave : IDisposable
         // renames, either the old or the new intact MirADB still passes validation.
         var maps = SavedLocations();
         int format = guilds == null && currentGuilds == null ? AccountsOnlyFormat : GuildFormat;
+        var backupGoods = currentGoods;
+        if (goods != null)
+        {
+            format = GoodsFormat;
+            if (currentHash != null) backupGoods ??= GoodsSnapshot.Empty(currentHash);
+        }
         var manifest = new Manifest(format, Envir.Version, Envir.CustomVersion, databaseHash, nextHash, currentHash,
-            maps, currentMaps, kind, guilds, currentGuilds);
+            maps, currentMaps, kind, guilds, currentGuilds, goods, backupGoods);
         Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest));
         Replace(accountPath, data, currentHash == null ? null : accountPath + ".bak");
         currentHash = nextHash;
         currentMaps = maps;
         currentGuilds = guilds;
+        currentGoods = goods;
     }
 
     static void Replace(string path, byte[] data, string? backup = null)

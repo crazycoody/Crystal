@@ -2689,6 +2689,22 @@ namespace Server.MirEnvir
             }
         }
 
+        // The local world needs the same bytes before its temporary directory is removed.
+        public static byte[] SerializeGoods(NPCObject npc)
+        {
+            using var stream = new MemoryStream();
+            using (var writer = new BinaryWriter(stream))
+            {
+                writer.Write(9999); // versioned .msd header read by NPCScript.LoadGoods
+                writer.Write(Version);
+                writer.Write(CustomVersion);
+                writer.Write(npc.UsedGoods.Count);
+                for (var i = 0; i < npc.UsedGoods.Count; i++)
+                    npc.UsedGoods[i].Save(writer);
+            }
+            return stream.ToArray();
+        }
+
         private void SaveGoods(bool forced = false)
         {
             if (!Directory.Exists(Settings.GoodsPath)) Directory.CreateDirectory(Settings.GoodsPath);
@@ -2712,21 +2728,8 @@ namespace Server.MirEnvir
 
                     var path = Path.Combine(Settings.GoodsPath, npc.Info.Index + ".msdn");
 
-                    var mStream = new MemoryStream();
-                    var writer = new BinaryWriter(mStream);
-                    var Temp = 9999;
-                    writer.Write(Temp);
-                    writer.Write(Version);
-                    writer.Write(CustomVersion);
-                    writer.Write(npc.UsedGoods.Count);
-
-                    for (var k = 0; k < npc.UsedGoods.Count; k++)
-                    {
-                        npc.UsedGoods[k].Save(writer);
-                    }
-
+                    var data = SerializeGoods(npc);
                     var fStream = new FileStream(path, FileMode.Create);
-                    var data = mStream.ToArray();
                     fStream.BeginWrite(data, 0, data.Length, EndSaveGoodsAsync, fStream);
                 }
             }
