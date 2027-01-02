@@ -101,7 +101,8 @@ def main():
             extra.append("--verify-restricted-jobs")
         run("create-" + job, job, markers, session="create", profile="accounts-" + job, extra=extra)
         run("rejoin-" + job, job, ["NEW_PLAYER_PASS rejoin " + job], session="rejoin", profile="accounts-" + job)
-    run("equip", "Warrior", ["GEAR_PASS", "SAME_ACCOUNT_PASS"], session="equip", profile="accounts-Warrior")
+    run("equip", "Warrior", ["INTERRUPTED_PRESS_PASS", "GEAR_PASS", "SAME_ACCOUNT_PASS"],
+        session="equip", profile="accounts-Warrior")
     run("return-equip", "Warrior", ["EQUIPMENT_RESTORE_PASS"], session="return-equip", profile="accounts-Warrior")
     for phase, marker in (("store", "SHARED_STORAGE_PASS"), ("withdraw", "WITHDRAW_PASS"),
                           ("return-withdraw", "STORAGE_RESTORE_PASS")):

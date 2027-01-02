@@ -25,6 +25,30 @@ public partial class CMain
     private bool gearConfirmed;
     private string outfit;
 
+    private void VerifyInterruptedItemPress()
+    {
+        // Use the first starter item in this isolated account. Simulate losing
+        // focus while pressed, then let the real equip sequence double-click it.
+        var r = gearSource.DisplayRectangle;
+        var down = new MouseEventArgs(MouseButtons.Left, 1, r.X + r.Width / 2, r.Y + r.Height / 2, 0);
+        CMain_MouseMove(this, down);
+        CMain_MouseDown(this, down);
+        if (MirControl.ActiveControl != gearSource)
+            throw new InvalidOperationException("The intended starter item did not receive the press.");
+        CMain_KeyDown(this, GameInput.Translate(new Avalonia.Input.KeyEventArgs
+        {
+            Key = Avalonia.Input.Key.LeftCtrl, KeyModifiers = Avalonia.Input.KeyModifiers.Control
+        }));
+        if (!Ctrl || Control.ModifierKeys != Keys.Control)
+            throw new InvalidOperationException("Control was not held before focus loss.");
+        CMain_Deactivate(Window, EventArgs.Empty);
+        ReleasePointer(down);
+        if (Ctrl || Control.ModifierKeys != Keys.None || MirControl.ActiveControl != null ||
+            GameScene.SelectedCell != null || gearSource.Locked || gearSource.Item?.UniqueID != gearId)
+            throw new InvalidOperationException("Interrupted press left active input or changed the starter item.");
+        Console.WriteLine("INTERRUPTED_PRESS_PASS item unchanged, Control released");
+    }
+
     private void ObserveEquipment(Packet packet)
     {
         switch (packet)
@@ -139,6 +163,7 @@ public partial class CMain
                     !new Rectangle(0, 0, Settings.ScreenWidth, Settings.ScreenHeight).Contains(hint.DisplayRectangle))
                     throw new InvalidOperationException($"Missing or misplaced item hint for {actionToSend}.");
                 Console.WriteLine($"GEAR_HINT {actionToSend.Slot} {hint.DisplayRectangle}");
+                if (gearAction == 0) VerifyInterruptedItemPress();
                 if (actionToSend.DoubleClick)
                 {
                     AccountClick(gearSource);
