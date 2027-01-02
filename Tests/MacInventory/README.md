@@ -31,5 +31,11 @@ pending transfers, malformed replies, both belt sizes, and the displayed
 weight after a merge. Hero tests also verify a successful bag expansion, a rejected expansion, a legacy use reply, and elixir confirmation with and without refills. For a full server round trip with a temporary account,
 see the warehouse stages of [check-live-assets.py](../check-live-assets.py).
 
+Guild checks cover the belt and bag boundaries, pending operations, weight,
+hidden and replaced selections, and another member's broadcasts during a transfer.
+The [local guild test](../MacWorld/README.md#行会存档验收) verifies the original
+client and server together. The two-member contention case runs separately
+in the server's ItemSecurity tests.
+
 The scene processes sample success and rejection packets locally. No server
 is contacted. A successful run prints `PASS MacInventory` with a check count.

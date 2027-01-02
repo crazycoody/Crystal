@@ -54,6 +54,10 @@ Build/Crystal.app/Contents/MacOS/Client --local --database /path/to/Crystal.Data
 Build/Crystal.app/Contents/MacOS/Client --training --database ../Crystal.Database/Jev
 ```
 
+### 行会仓库
+
+按 G 打开行会面板。有相应权限时可在安全区通过仓库页存取。先点选物品，再点目标空格。等待服务端确认时两个格子都会锁定，确认后背包负重随物品更新。物品滚出可见区域、被其他成员取走或替换、切换标签或关闭窗口时，客户端取消对应选择。
+
 ### 角色存档
 
 本机世界每 15 秒自动保存，正常退出时还会保存一次。关闭窗口后会等待服务端写入结束。保留位置、物品、装备、金币、经验、技能按键和任务进度。按 G 可查看所属行会。成员、公告、行会资金和仓库随账号一起保存。商店回购库存等其他独立世界文件仍为临时数据。普通账号服继续使用原有服务端存档。

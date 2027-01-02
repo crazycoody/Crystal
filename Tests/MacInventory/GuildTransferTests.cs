@@ -148,6 +148,16 @@ internal static class GuildTransferTests
             Select(belt[0]);
             guild.Hide();
             check(GameScene.SelectedCell == belt[0], "Closing guild storage cleared an unrelated bag selection.");
+
+            // Broadcasts can also arrive before reopening the shared storage panel.
+            Reply(0, 75, 11, 18, Item(501));
+            Reply(2, 11, 12, 18, Item(501));
+            check(!guild.Visible && slots[11].Item == null && slots[12].Item?.UniqueID == 501 &&
+                GameScene.SelectedCell == belt[0] && belt[0].Item?.UniqueID == 201,
+                "A background guild update changed the current player's inventory or selection.");
+            Reply(1, 12, 75, 18);
+            check(slots[12].Item == null && user.CurrentBagWeight == belt[0].Item.Weight,
+                "An off-panel withdrawal changed local bag weight.");
         }
         finally
         {

@@ -620,6 +620,32 @@ foreach (ushort requested in new ushort[] { 0, 2, 5, 7 })
     Envir.Main.Guilds.Remove(p.MyGuild);
 }
 
+// Two members both try to withdraw the same stack. Both see the winner's
+// broadcast, but only the losing requester should see its own rejection.
+{
+    var first = Player();
+    var second = Player();
+    second.Info.Index = 2;
+    second.Info.Name = "SecondMember";
+    first.InSafeZone = second.InSafeZone = true;
+    var guild = new GuildObject(new GuildInfo(first, "SharedStorage"));
+    first.MyGuild = second.MyGuild = guild;
+    first.MyGuildRank = second.MyGuildRank = guild.Ranks.Single();
+    first.MyGuildRank.Members.Add(new GuildMember { Id = second.Info.Index, Name = second.Info.Name, Player = second });
+    var stack = Item(37, 3);
+    guild.StoredItems[111] = new GuildStorageItem { Item = stack, UserId = first.Info.Index };
+    first.GuildStorageItemChange(1, 111, 6);
+    second.GuildStorageItemChange(1, 111, 7);
+    var winner = first.Packets.OfType<S.GuildStorageItemChange>().ToArray();
+    var loser = second.Packets.OfType<S.GuildStorageItemChange>().ToArray();
+    Check(winner is [{ Type: 1, From: 111, To: 6, User: 1 }], "Unexpected winner response.");
+    Check(loser is [{ Type: 1, From: 111, To: 6, User: 1 }, { Type: 4, From: 111, To: 7 }],
+        "The competing member must see the broadcast and then its own rejection.");
+    Check(guild.StoredItems[111] == null && first.Info.Inventory[6] == stack && second.Info.Inventory[7] == null,
+        "Competing guild withdrawals moved the same stack twice.");
+    Envir.Main.Guilds.Remove(guild);
+}
+
 Console.WriteLine($"PASS: {checks} item security regression checks.");
 
 sealed class MergeCompleted : Exception { }
