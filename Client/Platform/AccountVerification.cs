@@ -28,6 +28,8 @@ public partial class CMain
         var r = control.DisplayRectangle;
         var mouse = new MouseEventArgs(button, 1, r.X + r.Width/2, r.Y + r.Height/2, 0);
         CMain_MouseMove(this, mouse);
+        if (Program.VerifyGuild && MirControl.MouseControl is MirMessageBox prompt && prompt != control)
+            throw new InvalidOperationException($"Guild step {step} blocked by {prompt.Label.Text}.");
         if (MirControl.MouseControl != control)
             throw new InvalidOperationException($"Hit {MirControl.MouseControl?.GetType().Name} instead of {control.GetType().Name} at {r}");
         CMain_MouseDown(this, mouse);
