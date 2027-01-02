@@ -101,6 +101,10 @@ def main():
             extra.append("--verify-restricted-jobs")
         run("create-" + job, job, markers, session="create", profile="accounts-" + job, extra=extra)
         run("rejoin-" + job, job, ["NEW_PLAYER_PASS rejoin " + job], session="rejoin", profile="accounts-" + job)
+    run("chat", "Wizard", ["WHISPER_PASS", "CHAT_REPLY_PASS"], session="chat", profile="accounts-Wizard")
+    wizard = out / "accounts-Wizard"
+    if (wizard / "create/Wizard/progress.json").read_bytes() != (wizard / "chat/Wizard/progress.json").read_bytes():
+        raise RuntimeError("The chat session changed character progress")
     run("bag", "Taoist", ["BAG_TAB_PASS moves=4 simultaneous=2"], session="bag", profile="accounts-Taoist")
     run("return-bag", "Taoist", ["NEW_PLAYER_PASS return-bag Taoist"], session="return-bag", profile="accounts-Taoist")
     # Compare the persisted items independently of the client's reply checks.

@@ -62,6 +62,11 @@ public partial class CMain
             VerifyWarehouse(name);
             return;
         }
+        if (Program.VerifySession == "chat" && step >= 11)
+        {
+            VerifyChat();
+            return;
+        }
         if (Program.VerifySession == "bag" && step >= 11)
         {
             VerifyBagTabs();
@@ -190,6 +195,13 @@ public partial class CMain
         string previous = Program.VerifySession == "return-bag" ? "bag" : "create";
         if (resume && Progress(me, game) != File.ReadAllText(Path.Combine(Program.VerifyRoot, previous, Expected.ToString(), "progress.json")))
             throw new InvalidOperationException("Character progress changed on restart.");
+        if (Program.VerifySession == "chat")
+        {
+            Network.Received -= ObserveCreation;
+            Network.Received += ObserveChat;
+            AccountAdvance(11);
+            return;
+        }
         if (Program.VerifySession == "bag")
         {
             Network.Received -= ObserveCreation;
