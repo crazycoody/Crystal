@@ -597,6 +597,29 @@ foreach (ushort requested in new ushort[] { 0, 2, 5, 7 })
     Envir.Main.ItemInfoList.Remove(scroll.Info);
 }
 
+// Retrieval rights can change after the client has reserved both slots.
+{
+    var p = Player();
+    p.InSafeZone = true;
+    p.MyGuild = new GuildObject(new GuildInfo(p, "TestGuild"));
+    p.MyGuildRank = p.MyGuild.Ranks.Single();
+    const int from = 111, to = 6;
+    var stack = Item(36, 3);
+    p.MyGuild.StoredItems[from] = new GuildStorageItem { Item = stack, UserId = p.Info.Index };
+    var before = p.MyGuild.StoredItems.ToArray();
+    p.MyGuildRank.Options &= ~GuildRankOptions.CanRetrieveItem;
+    p.GuildStorageItemChange(1, from, to);
+    var replies = p.Packets.OfType<S.GuildStorageItemChange>().ToArray();
+    Check(replies.Length == 1, $"Expected one guild retrieval rejection, got {replies.Length}.");
+    var reply = Packet.ReceivePacket(replies[0].GetPacketBytes().ToArray(), out var extra);
+    Check(extra.Length == 0 && reply is S.GuildStorageItemChange { Type: 4, From: from, To: to, Item: null },
+        "Guild rejection did not identify both reserved slots.");
+    Check(p.Info.Inventory.All(item => item == null) && p.MyGuild.StoredItems.SequenceEqual(before) &&
+          p.MyGuild.StoredItems[from].Item == stack && stack.UniqueID == 36 && stack.Count == 3,
+        "Denied guild retrieval changed inventory or storage.");
+    Envir.Main.Guilds.Remove(p.MyGuild);
+}
+
 Console.WriteLine($"PASS: {checks} item security regression checks.");
 
 sealed class MergeCompleted : Exception { }

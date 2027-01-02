@@ -10297,7 +10297,7 @@ namespace Server.MirObjects
                 case 1://retrieve
                     if (!MyGuildRank.Options.HasFlag(GuildRankOptions.CanRetrieveItem))
                     {
-
+                        Enqueue(p);
                         ReceiveChat(GameLanguage.ServerTextMap.GetLocalization(ServerTextKeys.NoPermissionGuildStorageRetrieve), ChatType.System);
                         return;
                     }
