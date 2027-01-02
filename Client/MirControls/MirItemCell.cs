@@ -947,14 +947,7 @@ namespace Client.MirControls
                 if (GridType == MirGridType.Storage && !GameScene.User.HasExpandedStorage)
                     end = Math.Min(end, Globals.StorageGridSize);
 
-                target = null;
-                for (int slot = start; slot < end; slot++)
-                {
-                    var cell = GameScene.Scene.GetTransferCell(GridType, slot);
-                    if (cell == null || cell.Locked || cell.Item != null) continue;
-                    target = cell;
-                    break;
-                }
+                target = GameScene.Scene.FindFreeTransferCell(GridType, start, end);
                 if (target == null) return;
             }
 

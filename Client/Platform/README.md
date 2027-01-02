@@ -39,6 +39,7 @@ Build/Crystal.app/Contents/MacOS/Client --local --database /path/to/Crystal.Data
 - 在「战斗」分组为「按住以启用目标技能锁定」分配一个键。按住它再施法，锁定标志随本次施法发送。服务端决定哪些技能生效，例如火墙。默认未绑定。若使用 Ctrl 组合键，请注意第二技能栏默认占用 Ctrl + F1–F8。
 - 在「技能快捷栏」分组可以将 F1–F8 换成常用按键。U 改的是本机键盘布局，适用于同一配置目录中的所有角色。S 技能页改的是当前角色的技能槽位，随角色存档保存。
 - I 或 F9 打开背包，悬停查看恢复效果、耐久和快捷键。双击或右键使用物品，也可在角色栏卸下装备。锁定标记表示正在等候服务端确认。数字键或小键盘 1–6 使用快捷栏里的物品，消耗量以服务器确认为准。B 打开大地图，M 保留坐骑原键位，Enter 聊天。Alt + Enter 切换全屏。
+- 从腰带或背包选中物品，按住 Control 再左击目标背包页签，可将物品移到该页第一个可用空格。连续移动会跳过仍在等候确认的格子。目标页未开启或没有空位时，仍保留当前选择。
 
 ### 野外战斗与练习
 
@@ -202,6 +203,8 @@ python3 Tests/check-patch.py Build/Crystal.app/Contents/MacOS/Client
 python3 Tests/check-live-assets.py --client Build/Crystal.app/Contents/MacOS/Client \
   --database ../Crystal.Database/Jev --assets "/Volumes/Games/Crystal" --offscreen
 ~~~
+
+背包检查使用独立的道士测试账号。bag 阶段把前两件背包物品移至腰带，随后在同一帧按相反顺序通过页签放回。每笔移动都检查服务端回包、物品唯一编号和格号。return-bag 重启本机服后重新登录，脚本比对两件物品的位置及其余进度。BAG_RESTORE_PASS 表示只有第 6 和第 7 号格的内容互换。
 
 仓库检查接续装备检查生成的测试账号。store 阶段让法师步行到仓库、设置测试密码、存入初始木剑，切回同账号战士后重新解锁并核对物品。withdraw 和 return-withdraw 分别在重启本机服后取回和再次核对木剑的唯一编号与数量。该流程针对仓库密码启用的 Jev 默认配置。
 

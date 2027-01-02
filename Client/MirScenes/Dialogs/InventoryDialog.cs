@@ -275,7 +275,8 @@ namespace Client.MirScenes.Dialogs
         {
             // Allow dragging an item (inventory or belt) onto a bag tab to move it to that bag page.
             var selected = GameScene.SelectedCell;
-            if (selected == null || selected.Item == null || selected.Locked || selected.GridType != MirGridType.Inventory)
+            if (selected == null || selected.IsDisposed || selected.Locked || selected.GridType != MirGridType.Inventory ||
+                GameScene.Scene.GetTransferCell(selected.GridType, selected.ItemSlot) != selected || selected.Item == null)
                 return false;
 
             const int firstBagVisibleSlots = 40; // 40 slots per bag page, belt is handled separately.
@@ -283,36 +284,20 @@ namespace Client.MirScenes.Dialogs
             int secondBagStart = firstBagStart + firstBagVisibleSlots;
             int inventoryLength = GameScene.User.Inventory.Length;
 
-            bool targetIsSecond = toSecondBag;
-            if (targetIsSecond && inventoryLength <= secondBagStart) return false;          // no expanded bag
-            if (targetIsSecond && selected.ItemSlot >= secondBagStart) return false;        // already there
-            if (!targetIsSecond && selected.ItemSlot >= firstBagStart && selected.ItemSlot < secondBagStart) return false; // already in first bag
+            int start = toSecondBag ? secondBagStart : firstBagStart;
+            int end = toSecondBag ? inventoryLength : Math.Min(secondBagStart, inventoryLength);
+            if (selected.ItemSlot >= start && selected.ItemSlot < end) return false;
 
-            int start = targetIsSecond ? secondBagStart : firstBagStart;
-            int end = targetIsSecond ? inventoryLength : secondBagStart;
+            var target = GameScene.Scene.FindFreeTransferCell(MirGridType.Inventory, start, end);
+            if (target == null) return false;
 
-            int? targetSlot = FindFirstEmptySlot(start, end, GameScene.User.Inventory);
-            if (targetSlot == null) return false; // no space
-
-            Network.Enqueue(new C.MoveItem { Grid = MirGridType.Inventory, From = selected.ItemSlot, To = targetSlot.Value });
+            Network.Enqueue(new C.MoveItem { Grid = MirGridType.Inventory, From = selected.ItemSlot, To = target.ItemSlot });
 
             selected.Locked = true;
-            MirItemCell targetCell = Grid.FirstOrDefault(c => c.ItemSlot == targetSlot.Value);
-            if (targetCell != null)
-                targetCell.Locked = true;
+            target.Locked = true;
 
             GameScene.SelectedCell = null;
             return true;
-        }
-
-        private static int? FindFirstEmptySlot(int start, int end, UserItem[] items)
-        {
-            for (int i = start; i < end; i++)
-            {
-                if (items[i] == null)
-                    return i;
-            }
-            return null;
         }
 
         void Reset()

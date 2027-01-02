@@ -62,6 +62,11 @@ public partial class CMain
             VerifyWarehouse(name);
             return;
         }
+        if (Program.VerifySession == "bag" && step >= 11)
+        {
+            VerifyBagTabs();
+            return;
+        }
         if (inventoryRun && step >= 11)
         {
             VerifyEquipment(name);
@@ -182,8 +187,18 @@ public partial class CMain
             me.HP != p.HP || me.MP != p.MP || me.Stats[Stat.HP] != p.HP || me.Stats[Stat.MP] != p.MP ||
             me.CoreStats.Job != Expected || me.MaxExperience != p.MaxExperience || GameScene.Gold != p.Gold || me.Magics.Count != p.Magics.Count)
             throw new InvalidOperationException($"Unexpected start: {p.Name} {p.Class} lv={p.Level} hp={p.HP} mp={p.MP} gold={p.Gold} skills={p.Magics.Count}");
-        if (resume && Progress(me, game) != File.ReadAllText(Path.Combine(Program.VerifyRoot, "create", Expected.ToString(), "progress.json")))
+        string previous = Program.VerifySession == "return-bag" ? "bag" : "create";
+        if (resume && Progress(me, game) != File.ReadAllText(Path.Combine(Program.VerifyRoot, previous, Expected.ToString(), "progress.json")))
             throw new InvalidOperationException("Character progress changed on restart.");
+        if (Program.VerifySession == "bag")
+        {
+            Network.Received -= ObserveCreation;
+            Network.Received += ObserveBagMove;
+            CMain_KeyDown(this, new KeyEventArgs(Keys.I));
+            CMain_KeyUp(this, new KeyEventArgs(Keys.I));
+            AccountAdvance(11);
+            return;
+        }
         if (inventoryRun)
         {
             created = false;

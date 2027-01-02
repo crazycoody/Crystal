@@ -21,6 +21,11 @@ Full inventories include belt-only vacancies for players and heroes. Packet chec
 refused and partial deletions, hero ownership, logout failure, and disposal of
 character-specific state while retaining account storage.
 
+Bag tab checks cover overlapping Control-click requests, refusal and retry,
+the belt, both pages, unopened and full pages, and the final expanded slot.
+The live asset runner also moves two starter items in the same frame and
+compares their saved positions after restarting the local server.
+
 Storage checks cover page changes, rental expiry, password confirmation,
 pending transfers, malformed replies, both belt sizes, and the displayed
 weight after a merge. Hero tests also verify a successful bag expansion, a rejected expansion, a legacy use reply, and elixir confirmation with and without refills. For a full server round trip with a temporary account,

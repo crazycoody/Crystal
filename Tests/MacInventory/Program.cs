@@ -248,6 +248,7 @@ try
     DXManager.Create();
     MirScene.ActiveScene.Dispose();
     TestInventory();
+    BagTabTests.Run(Check);
     StorageViewTests.Run(Check, library);
     StorageTransferTests.Run(Check);
     EquipmentTests.Run(Check);

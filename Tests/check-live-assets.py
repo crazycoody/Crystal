@@ -101,6 +101,20 @@ def main():
             extra.append("--verify-restricted-jobs")
         run("create-" + job, job, markers, session="create", profile="accounts-" + job, extra=extra)
         run("rejoin-" + job, job, ["NEW_PLAYER_PASS rejoin " + job], session="rejoin", profile="accounts-" + job)
+    run("bag", "Taoist", ["BAG_TAB_PASS moves=4 simultaneous=2"], session="bag", profile="accounts-Taoist")
+    run("return-bag", "Taoist", ["NEW_PLAYER_PASS return-bag Taoist"], session="return-bag", profile="accounts-Taoist")
+    # Compare the persisted items independently of the client's reply checks.
+    def bag_progress(phase):
+        path = out / "accounts-Taoist" / phase / "Taoist" / "progress.json"
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    expected = bag_progress("create")
+    slots = {item["slot"]: item for item in expected["bag"]}
+    slots[6]["slot"], slots[7]["slot"] = 7, 6
+    expected["bag"].sort(key=lambda item: item["slot"])
+    if expected != bag_progress("bag") or expected != bag_progress("return-bag"):
+        raise RuntimeError("Bag tab moves did not persist exactly the two expected slot changes")
+    print("BAG_RESTORE_PASS slots 6 and 7 exchanged, other progress unchanged", flush=True)
     run("equip", "Warrior", ["INTERRUPTED_PRESS_PASS", "GEAR_PASS", "SAME_ACCOUNT_PASS"],
         session="equip", profile="accounts-Warrior")
     run("return-equip", "Warrior", ["EQUIPMENT_RESTORE_PASS"], session="return-equip", profile="accounts-Warrior")

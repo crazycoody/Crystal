@@ -2432,6 +2432,17 @@ namespace Client.MirScenes
             }
         }
 
+        internal MirItemCell FindFreeTransferCell(MirGridType grid, int start, int endExclusive)
+        {
+            // A pending destination stays empty until the server confirms the move.
+            for (int slot = start; slot < endExclusive; slot++)
+            {
+                var cell = GetTransferCell(grid, slot);
+                if (cell is { IsDisposed: false, Locked: false, Item: null }) return cell;
+            }
+            return null;
+        }
+
         private static bool ReleaseTransfer(MirItemCell source, MirItemCell target)
         {
             // The server echoes the requested indices even on failure. The
