@@ -2423,6 +2423,8 @@ namespace Client.MirScenes
                         At(HeroInventoryDialog?.Grid, index - User.HeroBeltIdx);
                 case MirGridType.Storage when index < Storage.Length:
                     return At(StorageDialog?.Grid, index);
+                case MirGridType.GuildStorage when index < GuildStorage.Length:
+                    return At(GuildDialog?.StorageGrid, index);
                 case MirGridType.Trade:
                     return At(TradeDialog?.Grid, index);
                 case MirGridType.Refine:
@@ -5934,90 +5936,36 @@ namespace Client.MirScenes
         {
             // Successful changes are broadcast to all members. Rejections go
             // only to the requesting player and do not carry an actor id.
-            bool own = p.User == User.Id;
-            MirItemCell fromCell = null;
-            MirItemCell toCell = null;
-            switch (p.Type)
+            if (p.Type > 5 || User == null) return;
+            bool rejected = p.Type >= 3;
+            bool local = rejected || p.User == User.Id;
+            int operation = rejected ? p.Type - 3 : p.Type;
+
+            // A remote member's private slot can exceed this character's capacity.
+            var source = operation == 0
+                ? (local ? GetTransferCell(MirGridType.Inventory, p.From) : null)
+                : GetTransferCell(MirGridType.GuildStorage, p.From);
+            var target = operation == 1
+                ? (local ? GetTransferCell(MirGridType.Inventory, p.To) : null)
+                : GetTransferCell(MirGridType.GuildStorage, p.To);
+
+            if (local && (!ReleaseTransfer(source, target) || rejected)) return;
+            if (operation == 1)
             {
-                case 0://store
-                    toCell = GuildDialog.StorageGrid[p.To];
-
-                    if (toCell == null) return;
-
-                    toCell.Item = p.Item.Item;
-                    Bind(toCell.Item);
-                    if (!own) return;
-                    toCell.Locked = false;
-                    fromCell = p.From < User.BeltIdx ? BeltDialog.Grid[p.From] : InventoryDialog.Grid[p.From - User.BeltIdx];
-                    fromCell.Locked = false;
-                    if (fromCell != null)
-                        fromCell.Item = null;
-                    User.RefreshStats();
-                    break;
-                case 1://retrieve
-                    fromCell = GuildDialog.StorageGrid[p.From];
-
-                    if (fromCell == null) return;
-                    if (!own)
-                    {
-                        fromCell.Item = null;
-                        return;
-                    }
-                    fromCell.Locked = false;
-                    toCell = p.To < User.BeltIdx ? BeltDialog.Grid[p.To] : InventoryDialog.Grid[p.To - User.BeltIdx];
-                    if (toCell == null) return;
-                    toCell.Locked = false;
-                    toCell.Item = fromCell.Item;
-                    fromCell.Item = null;
-                    User.RefreshStats();
-                    break;
-
-                case 2:
-                    toCell = GuildDialog.StorageGrid[p.To];
-                    fromCell = GuildDialog.StorageGrid[p.From];
-
-                    if (toCell == null || fromCell == null) return;
-
-                    if (own)
-                    {
-                        toCell.Locked = false;
-                        fromCell.Locked = false;
-                    }
-                    fromCell.Item = toCell.Item;
-                    toCell.Item = p.Item.Item;
-
-                    Bind(toCell.Item);
-                    if (fromCell.Item != null)
-                        Bind(fromCell.Item);
-                    break;
-                case 3://failstore
-                    fromCell = p.From < User.BeltIdx ? BeltDialog.Grid[p.From] : InventoryDialog.Grid[p.From - User.BeltIdx];
-                    toCell = GuildDialog.StorageGrid[p.To];
-
-                    if (toCell == null || fromCell == null) return;
-
-                    toCell.Locked = false;
-                    fromCell.Locked = false;
-                    break;
-                case 4://failretrieve
-                    toCell = p.To < User.BeltIdx ? BeltDialog.Grid[p.To] : InventoryDialog.Grid[p.To - User.BeltIdx];
-                    fromCell = GuildDialog.StorageGrid[p.From];
-
-                    if (toCell == null || fromCell == null) return;
-
-                    toCell.Locked = false;
-                    fromCell.Locked = false;
-                    break;
-                case 5://failmove
-                    fromCell = GuildDialog.StorageGrid[p.To];
-                    toCell = GuildDialog.StorageGrid[p.From];
-
-                    if (toCell == null || fromCell == null) return;
-
-                    GuildDialog.StorageGrid[p.From].Locked = false;
-                    GuildDialog.StorageGrid[p.To].Locked = false;
-                    break;
+                if (source == null) return;
+                if (local) target.Item = source.Item;
+                source.Item = null;
             }
+            else
+            {
+                if (target == null || p.Item?.Item == null) return;
+                if (operation == 2 && (source == null || source == target)) return;
+                Bind(p.Item.Item);
+                if (operation == 2) source.Item = target.Item;
+                else if (local) source.Item = null;
+                target.Item = p.Item.Item;
+            }
+            if (local && operation != 2) User.RefreshStats();
         }
         private void GuildStorageList(S.GuildStorageList p)
         {

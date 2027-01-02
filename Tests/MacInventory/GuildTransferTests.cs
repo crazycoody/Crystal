@@ -94,6 +94,28 @@ internal static class GuildTransferTests
             Reply(3, 0, 1, 0);
             check(!slots[1].Locked && !belt[0].Locked && user.CurrentBagWeight == belt[0].Item.Weight,
                 "Deposit rejection did not preserve our item and weight.");
+
+            // The empty bag tab still has controls for slots outside current capacity.
+            int unavailable = user.Inventory.Length;
+            slots[3].Locked = true;
+            Reply(4, 3, -1, 0);
+            check(!slots[3].Locked && slots[3].Item?.UniqueID == 202, "Invalid destination kept a guild lock.");
+            slots[3].Locked = true;
+            Reply(1, 3, unavailable);
+            check(!slots[3].Locked && slots[3].Item?.UniqueID == 202, "Unavailable bag slot lost a guild item.");
+            belt[0].Locked = true;
+            Reply(3, 0, slots.Length, 0);
+            check(!belt[0].Locked && belt[0].Item?.UniqueID == 201, "Invalid storage slot kept a bag lock.");
+            slots[3].Locked = true;
+            Reply(5, -1, 3, 0);
+            check(!slots[3].Locked && slots[3].Item?.UniqueID == 202, "Invalid move kept a storage lock.");
+            Reply(2, 3, 2);
+            Reply(0, 0, 2);
+            check(slots[2].Item == null && slots[3].Item?.UniqueID == 202 && belt[0].Item?.UniqueID == 201,
+                "Incomplete guild update moved an item.");
+            Reply(2, 3, 1, 17, Item(202));
+            check(slots[1].Item?.UniqueID == 202 && slots[3].Item?.UniqueID == 301,
+                "A valid guild swap lost its source or destination.");
         }
         finally
         {
