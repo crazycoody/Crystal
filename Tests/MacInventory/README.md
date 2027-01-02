@@ -34,8 +34,10 @@ see the warehouse stages of [check-live-assets.py](../check-live-assets.py).
 Guild checks cover the belt and bag boundaries, pending operations, weight,
 hidden and replaced selections, and another member's broadcasts during a transfer.
 The [local guild test](../MacWorld/README.md#行会存档验收) verifies the original
-client and server together. The two-member contention case runs separately
-in the server's ItemSecurity tests.
+client and server together. With installed assets it also runs two offscreen
+client processes against the same isolated server, checks the losing member's
+locks before and after rejection, then verifies a whisper, a deposit, a retry
+and ownership after restart. ItemSecurity covers the server handlers separately.
 
 The scene processes sample success and rejection packets locally. No server
 is contacted. A successful run prints `PASS MacInventory` with a check count.

@@ -38,7 +38,9 @@ internal sealed class Program : Avalonia.Application
     internal static string VerifySession, VerifyRoot;
     internal static bool VerifySmoke => VerifySession == "smoke";
     internal static bool VerifyWarehouse => VerifySession is "store" or "withdraw" or "return-withdraw";
-    internal static bool VerifyGuild => VerifySession is "guild" or "return-guild";
+    internal static string GuildRaceSuffix { get; private set; }
+    internal static bool VerifyGuildRace => VerifySession == "guild-race";
+    internal static bool VerifyGuild => VerifyGuildRace || VerifySession is "guild" or "return-guild";
     internal static bool VerifyAccounts => VerifyGuild || VerifyWarehouse || VerifySession is "create" or "rejoin" or "chat" or "bag" or "return-bag" or "equip" or "return-equip";
     private static string startupFailure;
     private static LocalWorld world;
@@ -87,8 +89,8 @@ internal sealed class Program : Avalonia.Application
         int session = Array.IndexOf(args, "--verify-session");
         if (session >= 0)
         {
-            if (Verify == null || session + 1 == args.Length || args[session + 1] is not ("smoke" or "guild" or "return-guild" or "store" or "withdraw" or "return-withdraw" or "play" or "resume" or "reward" or "enter" or "leave" or "cave" or "hunt" or "return-hunt" or "revive" or "return-revive" or "switch" or "account" or "create" or "rejoin" or "chat" or "bag" or "return-bag" or "equip" or "return-equip"))
-                throw new ArgumentException("--verify-session requires --verify <test directory> and play | resume | reward | enter | leave | cave | hunt | return-hunt | revive | return-revive | switch | account | create | rejoin | chat | bag | return-bag | equip | return-equip | guild | return-guild | store | withdraw | return-withdraw | smoke.");
+            if (Verify == null || session + 1 == args.Length || args[session + 1] is not ("smoke" or "guild-race" or "guild" or "return-guild" or "store" or "withdraw" or "return-withdraw" or "play" or "resume" or "reward" or "enter" or "leave" or "cave" or "hunt" or "return-hunt" or "revive" or "return-revive" or "switch" or "account" or "create" or "rejoin" or "chat" or "bag" or "return-bag" or "equip" or "return-equip"))
+                throw new ArgumentException("--verify-session requires --verify <test directory> and play | resume | reward | enter | leave | cave | hunt | return-hunt | revive | return-revive | switch | account | create | rejoin | chat | bag | return-bag | equip | return-equip | guild-race | guild | return-guild | store | withdraw | return-withdraw | smoke.");
             VerifySession = args[session + 1];
             CheckRestrictedJobs = VerifySession == "create" && args.Contains("--verify-restricted-jobs");
         }
@@ -169,6 +171,9 @@ internal sealed class Program : Avalonia.Application
         if (explicitServer && (Verify != null || RequestedClass.HasValue || args.Contains("--local") || temporary || chooseDatabase))
             throw new ArgumentException("--server cannot be combined with local play options.");
         bool offscreen = Verify != null && args.Contains("--offscreen");
+        if (VerifyGuildRace && (!offscreen || !MetricsOnly || !Console.IsInputRedirected ||
+            RequestedClass is not (MirClass.Warrior or MirClass.Wizard) || chooseDatabase || AssetRoot == null || Database == null))
+            throw new ArgumentException("guild-race requires the isolated MacGuildSave runner.");
         if (!offscreen && !MacDisplay.Ready()) return MacDisplay.Unavailable();
         string working = explicitServer ? Path.Combine(home,"Servers") : home;
         Local = legacy || temporary || RequestedClass.HasValue || Verify != null || args.Contains("--local") || chooseDatabase ||
@@ -211,7 +216,7 @@ internal sealed class Program : Avalonia.Application
         // external login UI. It cannot be combined with --server.
         if (VerifySession == "account") Local = false;
         QuickPlay = Local && (legacy || Training || (Verify != null && !VerifyAccounts));
-        if (Local && !temporary && !VerifySmoke && (Verify == null || VerifySession != null))
+        if (Local && !temporary && !VerifySmoke && !VerifyGuildRace && (Verify == null || VerifySession != null))
             SaveDirectory = Path.Combine(working, "Saves", QuickPlay ? "Jev" : "Jev-Accounts");
         Directory.CreateDirectory(working);
         Environment.CurrentDirectory = Path.GetFullPath(working);
@@ -269,8 +274,22 @@ internal sealed class Program : Avalonia.Application
             {
                 startupFailure = null;
                 if (!VerifySmoke) Database = WorldDirectory.Require(Database);
-                world = new LocalWorld();
-                Settings.Port = await world.Start(Database, SaveDirectory);
+                if (VerifyGuildRace)
+                {
+                    // Only the isolated runner supplies the local port and temporary account suffix.
+                    var line = await Task.Run(Console.ReadLine).WaitAsync(TimeSpan.FromSeconds(10));
+                    if (line?.Split(' ') is not ["GUILD_PORT", var portText, var suffix] ||
+                        !ushort.TryParse(portText, out ushort port) || port < 1024 ||
+                        suffix.Length != 6 || !suffix.All(char.IsAsciiHexDigit))
+                        throw new InvalidDataException("Invalid MacGuildSave handshake.");
+                    GuildRaceSuffix = suffix;
+                    Settings.Port = port;
+                }
+                else
+                {
+                    world = new LocalWorld();
+                    Settings.Port = await world.Start(Database, SaveDirectory);
+                }
                 Settings.IPAddress = "127.0.0.1";
                 Settings.AccountID = Settings.Password = "";
             }

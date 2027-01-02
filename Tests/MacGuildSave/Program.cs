@@ -172,6 +172,55 @@ try
     File.Copy(adb + ".bak", adb, overwrite: true);
     using (Restart()) Verify("备份恢复", 456);
     Console.WriteLine("PASS disband and restore pre-disband backup");
+
+    if (paths.Length == 4)
+    {
+        string suffix = Guid.NewGuid().ToString("N")[..6];
+        // Reuse only this run's disposable save. Each client gets a fresh profile.
+        using (var save = Restart())
+        {
+            var guild = world.Guilds.Single().Info;
+            world.AccountList.Single().AccountID = "G1" + suffix;
+            var peer = new AccountInfo
+            {
+                AccountID = "G2" + suffix, Password = "Example12", Index = ++world.NextAccountID,
+                CreationIP = "127.0.0.1", CreationDate = DateTime.Now
+            };
+            var wizard = new CharacterInfo
+            {
+                Index = ++world.NextCharacterID, Name = "初行者1", Class = MirClass.Wizard, Gender = MirGender.Female,
+                HP = 1, Level = 1, AccountInfo = peer, Heroes = new HeroInfo[1], GuildIndex = guild.GuildIndex,
+                CreationIP = "127.0.0.1", CreationDate = DateTime.Now, LastLoginDate = DateTime.Now, LastLogoutDate = DateTime.Now,
+                CurrentMapIndex = map.Index, CurrentLocation = new(spawn.X + 1, spawn.Y), BindMapIndex = map.Index, BindLocation = spawn
+            };
+            peer.Characters.Add(wizard);
+            world.AccountList.Add(peer);
+            guild.Ranks.Add(new GuildRank
+            {
+                Index = 1, Name = "Members", Options = GuildRankOptions.CanRetrieveItem | GuildRankOptions.CanStoreItem,
+                Members = [new GuildMember { Name = wizard.Name, Id = wizard.Index, LastLogin = DateTime.Now }]
+            });
+            guild.Membercount++;
+            save.Commit(world.SerializeAccounts());
+        }
+        int winner = await GuildRace.Run(paths, Path.Combine(temp.FullName, "pair"), root, suffix);
+        // After the first winner returns the stack, the other member retries.
+        // Read the real persisted records after a separate clean server restart.
+        await RestartHelper(paths[1], paths[2], database, root);
+        using (Restart())
+        {
+            var guild = world.Guilds.Single().Info;
+            var members = world.AccountList.SelectMany(a => a.Characters).OrderBy(c => c.Index).ToArray();
+            Check(members.Length == 2 && members.All(c => c.GuildIndex == guild.GuildIndex) &&
+                guild.Membercount == 2 && guild.StoredItems.All(s => s == null), "Guild state changed after competing withdrawals");
+            var ownerAfterRetry = members.Single(c => c.Index != winner);
+            var held = ownerAfterRetry.Inventory[ownerAfterRetry.Index];
+            Check(members.SelectMany(c => c.Inventory).Count(i => i != null) == 1 &&
+                held?.UniqueID == item.UniqueID && held.ItemIndex == item.ItemIndex && held.Count == item.Count,
+                "Expected exactly one original stack in the retrying member's belt");
+            Console.WriteLine($"GUILD_RACE_RESTORE_PASS winner={winner} finalOwner={ownerAfterRetry.Index} id={held!.UniqueID} count={held.Count}");
+        }
+    }
 }
 finally
 {

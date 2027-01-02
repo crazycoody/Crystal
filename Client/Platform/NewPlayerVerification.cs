@@ -40,7 +40,7 @@ public partial class CMain
     // profile. Only --verify-session account lifecycle checks invoke this driver.
     private void VerifyNewPlayer()
     {
-        if (!Program.Local || Program.QuickPlay || !Program.OwnsWorld || Settings.IPAddress != "127.0.0.1")
+        if (!Program.Local || Program.QuickPlay || (!Program.OwnsWorld && !Program.VerifyGuildRace) || Settings.IPAddress != "127.0.0.1")
             throw new InvalidOperationException("Expected isolated local account server.");
         if (!loginCaptured)
         {
@@ -52,7 +52,7 @@ public partial class CMain
         if (Time < next) return;
         bool resume = Program.VerifySession != "create";
         bool inventoryRun = Program.VerifySession is "equip" or "return-equip";
-        string id = "Test" + Expected;
+        string id = Program.VerifyGuildRace ? $"G{(int)Expected + 1}{Program.GuildRaceSuffix}" : "Test" + Expected;
         const string password = "Example12";
         string name = "初行者" + (int)Expected;
         var gender = Expected is MirClass.Wizard or MirClass.Assassin ? MirGender.Female : MirGender.Male;
@@ -64,7 +64,8 @@ public partial class CMain
         }
         if (Program.VerifyGuild && step >= 11)
         {
-            VerifyGuild();
+            if (Program.VerifyGuildRace) VerifyGuildRace();
+            else VerifyGuild();
             return;
         }
         if (Program.VerifySession == "chat" && step >= 11)
