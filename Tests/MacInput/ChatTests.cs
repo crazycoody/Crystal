@@ -15,6 +15,19 @@ internal static class ChatTests
         MirScene.ActiveScene = scene;
         var chat = scene.ChatDialog;
         var box = chat.ChatTextBox;
+        void Slash(string expected)
+        {
+            var key = new KeyPressEventArgs('/');
+            chat.OnKeyPress(key);
+            check(key.Handled && box.Visible && box.Text == expected && box.TextBox.SelectionStart == expected.Length,
+                $"Slash opened the wrong channel or recipient: [{box.Text}].");
+            box.TextBox.RaiseEvent(new Avalonia.Input.KeyEventArgs
+                { Key = Avalonia.Input.Key.Escape, RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent });
+            check(!box.Visible && box.Text.Length == 0, "Cancelling a whisper left the draft open.");
+        }
+        Slash("/");
+        chat.LastPM = "/云中_客";
+        Slash("/云中_客 ");
         void Receive(string text, ChatType type)
         {
             chat.FullHistory.Clear();

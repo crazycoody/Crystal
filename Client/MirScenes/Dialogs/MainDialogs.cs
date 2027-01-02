@@ -1156,7 +1156,7 @@ namespace Client.MirScenes.Dialogs
                     break;
                 case '/':
                     ChatTextBox.SetFocus();
-                    ChatTextBox.Text = LastPM + " ";
+                    ChatTextBox.Text = LastPM.Length > 1 ? LastPM + " " : "/";
                     ChatTextBox.Visible = true;
                     ChatTextBox.TextBox.SelectionLength = 0;
                     ChatTextBox.TextBox.SelectionStart = ChatTextBox.Text.Length;
