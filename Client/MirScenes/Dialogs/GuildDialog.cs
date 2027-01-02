@@ -271,13 +271,7 @@ namespace Client.MirScenes.Dialogs
                 PressedIndex = 199,
                 Sound = SoundList.ButtonA
             };
-            NoticeUpButton.Click += (o, e) =>
-            {
-                if (NoticeScrollIndex == 0) return;
-                NoticeScrollIndex--;
-                UpdateNotice();
-                UpdateNoticeScrollPosition();
-            };
+            NoticeUpButton.Click += (o, e) => ScrollNotice(NoticeScrollIndex - 1);
 
             NoticeDownButton = new MirButton
             {
@@ -291,14 +285,7 @@ namespace Client.MirScenes.Dialogs
                 PressedIndex = 209,
                 Sound = SoundList.ButtonA
             };
-            NoticeDownButton.Click += (o, e) =>
-            {
-                if (NoticeScrollIndex == Notice.MultiText.Length - 1) return;
-                if (NoticeScrollIndex >= Notice.MultiText.Length - 25) NoticeScrollIndex--;
-                NoticeScrollIndex++;
-                UpdateNotice(true);
-                UpdateNoticeScrollPosition();
-            };
+            NoticeDownButton.Click += (o, e) => ScrollNotice(NoticeScrollIndex + 1);
 
             NoticePositionBar = new MirButton
             {
@@ -1321,131 +1308,59 @@ namespace Client.MirScenes.Dialogs
             Notice.Text = "";
             Notice.MultiText = newnotice.ToArray();
             NoticeChanged = false;
-            UpdateNotice();
+            ScrollNotice(0);
         }
-        #endregion
 
-        #region AssholeNoticeScroller
-        public void UpdateNotice(bool forward = false)
+        private const int NoticeRows = 25;
+        private const int ScrollTop = 16;
+        private int NoticeTravel => NoticeDownButton.Location.Y - 20 - ScrollTop;
+
+        private void ScrollNotice(int requested)
         {
-            int NoticeScrollerIndex = NoticeScrollIndex;
+            int lines = Notice.MultiText.Length;
+            int last = Math.Max(0, lines - NoticeRows);
+            int start = Math.Clamp(requested, 0, last);
+            bool forward = start > NoticeScrollIndex;
+            NoticeScrollIndex = start;
+            int offset = last == 0 ? 0 : (int)Math.Round((double)start * NoticeTravel / last);
+            NoticePositionBar.Location = new Point(337, ScrollTop + offset);
+            if (lines == 0) return;
 
-            if (forward) NoticeScrollerIndex += 24;
-
-            if (NoticeScrollerIndex >= Notice.MultiText.Length) NoticeScrollerIndex = Notice.MultiText.Length - 24;
-            if (NoticeScrollerIndex < 0) NoticeScrollerIndex = 0;
-            if (Notice.MultiText.Length != 0)
-            {
-                Notice.TextBox.SelectionLength = 1;
-                Notice.TextBox.SelectionStart = Notice.TextBox.GetFirstCharIndexFromLine(NoticeScrollerIndex);
-                Notice.TextBox.ScrollToCaret();
-            }
+            // Bring the leading or trailing edge of the requested page into view.
+            int line = forward ? start + NoticeRows - 1 : start;
+            Notice.TextBox.SelectionLength = 0;
+            Notice.TextBox.SelectionStart = Notice.TextBox.GetFirstCharIndexFromLine(line);
+            Notice.TextBox.ScrollToCaret();
         }
 
-        private void UpdateNoticeScrollPosition()
+        private void NoticePositionBar_OnMoving(object sender, MouseEventArgs e)
         {
-            int interval = 289 / (Notice.MultiText.Length - 25);
-
-            int x = 337;
-            int y = 16 + (NoticeScrollIndex * interval);
-
-            if (y >= NoticeDownButton.Location.Y - 20) y = NoticeDownButton.Location.Y - 20;
-            if (y <= 16) y = 16;
-
-            NoticePositionBar.Location = new Point(x, y);
+            int last = Math.Max(0, Notice.MultiText.Length - NoticeRows);
+            int offset = Math.Clamp(NoticePositionBar.Location.Y - ScrollTop, 0, NoticeTravel);
+            ScrollNotice((int)Math.Round((double)offset * last / NoticeTravel));
         }
 
-        void NoticePositionBar_OnMoving(object sender, MouseEventArgs e)
-        {
-            //int x = 337;
-            int y = NoticePositionBar.Location.Y;
-            int TempIndex = 0;
-            bool forward;
-
-            if (y < 16) y = 16;
-
-            int location = y - 16;
-            int interval = 289 / (Notice.MultiText.Length - 25);
-
-            double yPoint = location / interval;
-
-            TempIndex = Convert.ToInt16(Math.Floor(yPoint));
-
-            if (NoticeScrollIndex < TempIndex)
-            {
-                forward = true;
-                NoticeScrollIndex = Convert.ToInt16(Math.Floor(yPoint));
-            }
-            else
-            {
-                forward = false;
-                NoticeScrollIndex = Convert.ToInt16(Math.Floor(yPoint));
-            }
-
-            if (NoticeScrollIndex >= Notice.MultiText.Length - 25) NoticeScrollIndex = Notice.MultiText.Length - 25;
-            if (NoticeScrollIndex <= 0) NoticeScrollIndex = 0;
-
-            UpdateNotice(forward);
-
-            UpdateNoticeScrollPosition();
-        }
         private void NoticePanel_MouseWheel(object sender, MouseEventArgs e)
         {
             int count = e.Delta / SystemInformation.MouseWheelScrollDelta;
-
-            if (NoticeScrollIndex == 0 && count >= 0) return;
-            if (NoticeScrollIndex == Notice.MultiText.Length - 25 && count <= 0) return;
-
-            if (count > 0)
-            {
-                NoticeScrollIndex--;
-                UpdateNotice();
-            }
-            else
-            {
-                NoticeScrollIndex++;
-                UpdateNotice(true);
-            }
-
-
-            UpdateNoticeScrollPosition();
+            if (count != 0) ScrollNotice(NoticeScrollIndex - count);
         }
 
         private void NoticePanel_KeyDown(object sender, KeyEventArgs e)
         {
             if (!NoticePage.Visible || !ScrollKeys.IsUnbound(e.KeyCode)) return;
+            int next;
             switch (e.KeyCode)
             {
-                case Keys.Up:
-                    if (NoticeScrollIndex == 0) break;
-                    if (NoticeScrollIndex >= 25) NoticeScrollIndex -= 24;
-                    NoticeScrollIndex--;
-                    break;
-                case Keys.Home:
-                    if (NoticeScrollIndex == 0) break;
-                    NoticeScrollIndex = 0;
-                    break;
-                case Keys.Down:
-                    if (NoticeScrollIndex == Notice.MultiText.Length - 1) break;
-                    if (NoticeScrollIndex < 25) NoticeScrollIndex = 24;
-                    NoticeScrollIndex++;
-                    break;
-                case Keys.End:
-                    if (NoticeScrollIndex == Notice.MultiText.Length - 1) break;
-                    NoticeScrollIndex = Notice.MultiText.Length - 1;
-                    break;
-                case Keys.PageUp:
-                    if (NoticeScrollIndex == 0) break;
-                    NoticeScrollIndex -= 25;
-                    break;
-                case Keys.PageDown:
-                    if (NoticeScrollIndex == Notice.MultiText.Length - 25) break;
-                    NoticeScrollIndex += 25;
-                    break;
-                default:
-                    return;
+                case Keys.Up: next = NoticeScrollIndex - 1; break;
+                case Keys.Down: next = NoticeScrollIndex + 1; break;
+                case Keys.Home: next = 0; break;
+                case Keys.End: next = int.MaxValue; break;
+                case Keys.PageUp: next = NoticeScrollIndex - NoticeRows; break;
+                case Keys.PageDown: next = NoticeScrollIndex + NoticeRows; break;
+                default: return;
             }
-            UpdateNotice();
+            ScrollNotice(next);
             e.Handled = true;
         }
         #endregion
