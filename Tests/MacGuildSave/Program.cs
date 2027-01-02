@@ -39,7 +39,8 @@ try
     };
     account.Characters.Add(owner);
     world.AccountList.Add(account);
-    var potion = world.ItemInfoList.First(i => i.Type == ItemType.Potion && i.StackSize >= 3);
+    var potion = world.ItemInfoList.First(i => i.Type == ItemType.Potion && i.StackSize >= 3 &&
+        i.Weight > 0 && !i.Bind.HasFlag(BindMode.DontStore));
     var item = new UserItem(potion) { UniqueID = ++world.NextUserItemID, Count = 3 };
     using (var save = new LocalSave(root, database, true))
     {
@@ -154,7 +155,7 @@ try
                 await VerifyWindow(paths, test, phase, args.Length == 5);
             if (Directory.EnumerateFiles(test, "*.png", SearchOption.AllDirectories).Any())
                 throw new InvalidDataException("Unexpected screenshot");
-            Console.WriteLine("PASS original client moved and restored the same guild item");
+            Console.WriteLine("PASS original client verified guild item weight in belt and bag across restart");
         }
     }
 

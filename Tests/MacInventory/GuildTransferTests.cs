@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using Client.MirControls;
+using Client.MirObjects;
+using Client.MirScenes;
+using Client.MirScenes.Dialogs;
+using Client.Platform.Input;
+using S = ServerPackets;
+
+internal static class GuildTransferTests
+{
+    public static void Run(Action<bool, string> check)
+    {
+        var user = GameScene.User = new UserObject(73) { Id = 17, Name = "Member", Level = 1, GuildName = "Test" };
+        using var scene = new GameScene();
+        MirScene.ActiveScene = scene;
+        scene.CharacterDialog = new CharacterDialog(MirGridType.Equipment, user) { Parent = scene };
+        var info = new ItemInfo { Index = 117, Name = "Tonic", Type = ItemType.Potion, Weight = 2, StackSize = 20 };
+        var guild = scene.GuildDialog;
+        var slots = guild.StorageGrid;
+        var original = GameScene.GuildStorage;
+        var rights = GuildDialog.MyOptions;
+        GameScene.GuildStorage = new UserItem[slots.Length];
+        GameScene.ItemInfoList.Add(info);
+        var click = new MouseEventArgs(MouseButtons.Left, 1, 0, 0, 0);
+        UserItem Item(ulong id) => new(info) { UniqueID = id, Count = 3 };
+        void Reply(byte type, int from, int to, int actor = 17, UserItem item = null)
+        {
+            var packet = new S.GuildStorageItemChange
+            {
+                Type = type, From = from, To = to, User = actor,
+                Item = item == null ? null : new GuildStorageItem { Item = item, UserId = actor }
+            };
+            var decoded = Packet.ReceivePacket(packet.GetPacketBytes().ToArray(), out var extra);
+            check(decoded is S.GuildStorageItemChange && extra.Length == 0, "Invalid guild item packet.");
+            scene.ProcessPacket(decoded);
+        }
+        void Move(MirItemCell source, MirItemCell target)
+        {
+            source.OnMouseClick(click);
+            check(GameScene.SelectedCell == source, "Guild transfer failed to select the source.");
+            target.OnMouseClick(click);
+            check(source.Locked && target.Locked && GameScene.SelectedCell == null, "Missing transfer locks.");
+        }
+
+        try
+        {
+            GuildDialog.MyOptions = GuildRankOptions.CanStoreItem | GuildRankOptions.CanRetrieveItem;
+            guild.Visible = true;
+            guild.LeftDialog(2);
+            scene.InventoryDialog.Show();
+            var belt = scene.BeltDialog.Grid;
+            var bag = scene.InventoryDialog.Grid;
+            slots[0].Item = Item(101);
+            foreach (var target in new[] { belt[0], belt[^1], bag[0], bag[user.Inventory.Length - user.BeltIdx - 1] })
+            {
+                var item = slots[0].Item;
+                Move(slots[0], target);
+                check(user.CurrentBagWeight == 0 && target.Item == null, "Weight changed before confirmation.");
+                Reply(4, 0, target.ItemSlot, 0);
+                check(user.CurrentBagWeight == 0 && target.Item == null && slots[0].Item == item &&
+                    !slots[0].Locked && !target.Locked, "Rejected retrieval changed inventory or retained a lock.");
+                Move(slots[0], target);
+                Reply(1, 0, target.ItemSlot);
+                check(target.Item == item && slots[0].Item == null && !slots[0].Locked && !target.Locked &&
+                    item.Weight > 0 && user.CurrentBagWeight == item.Weight, $"Guild retrieval to {target.ItemSlot} left stale bag weight {user.CurrentBagWeight}.");
+                Move(target, slots[0]);
+                Reply(0, target.ItemSlot, 0, item: item);
+                check(user.CurrentBagWeight == 0 && target.Item == null && slots[0].Item?.UniqueID == item.UniqueID &&
+                    !slots[0].Locked && !target.Locked, "Guild deposit failed to update weight or items.");
+            }
+        }
+        finally
+        {
+            GuildDialog.MyOptions = rights;
+            GameScene.GuildStorage = original;
+            GameScene.SelectedCell = null;
+            GameScene.ItemInfoList.Remove(info);
+        }
+    }
+}

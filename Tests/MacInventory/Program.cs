@@ -251,6 +251,7 @@ try
     BagTabTests.Run(Check);
     StorageViewTests.Run(Check, library);
     StorageTransferTests.Run(Check);
+    GuildTransferTests.Run(Check);
     EquipmentTests.Run(Check);
     GroundDropTests.Run(Check);
     Console.WriteLine($"PASS MacInventory ({checks} checks)");

@@ -5967,6 +5967,7 @@ namespace Client.MirScenes
                     toCell.Locked = false;
                     toCell.Item = fromCell.Item;
                     fromCell.Item = null;
+                    User.RefreshStats();
                     break;
 
                 case 2:
