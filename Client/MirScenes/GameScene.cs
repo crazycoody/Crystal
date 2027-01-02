@@ -3548,8 +3548,12 @@ namespace Client.MirScenes
 
                     switch (p.Type)
                     {
-                        case DamageType.Hit: //add damage level colours
-                            obj.Damages.Add(new Damage(p.Damage.ToString("#,##0"), 1000, obj.Race == ObjectType.Player ? Color.Red : Color.White, 50));
+                        case DamageType.Hit:
+                            // Both healing and damage arrive as a signed Hit. Keep each packet intact.
+                            bool healing = p.Damage > 0;
+                            string value = p.Damage.ToString("#,##0");
+                            Color colour = healing ? Color.LightGreen : obj.Race == ObjectType.Player ? Color.Red : Color.White;
+                            obj.Damages.Add(new Damage(healing ? "+" + value : value, 1000, colour, 50));
                             break;
                         case DamageType.Miss:
                             obj.Damages.Add(new Damage(GameLanguage.ClientTextMap.GetLocalization(ClientTextKeys.Miss), 1200, obj.Race == ObjectType.Player ? Color.LightCoral : Color.LightGray, 50));

@@ -92,6 +92,30 @@ internal static class DamageTests
             CMain.Time += 1001;
             DrawDistinct(monster, 0);
 
+            Settings.DisplayDamage = false;
+            Send(player, 99);
+            Send(player, -99);
+            check(player.Damages.Count == 0, "DisplayDamage was ignored.");
+            Settings.DisplayDamage = true;
+            foreach (var actor in new MapObject[] { player, monster })
+            {
+                int[] amounts = [1, -1, 0, 1234567, int.MinValue, int.MaxValue];
+                foreach (int amount in amounts) Send(actor, amount);
+                DrawDistinct(actor, amounts.Length);
+                for (int i = 0; i < amounts.Length; i++)
+                {
+                    int amount = amounts[i];
+                    var label = actor.Damages[i].DamageLabel;
+                    var expected = amount.ToString("+#,##0;-#,##0;0");
+                    check(label.Text == expected, "Displayed value or sign differs from the signed Hit packet.");
+                    var original = actor == player ? Color.Red : Color.White;
+                    check(label.ForeColour == (amount > 0 ? Color.LightGreen : original),
+                        "Healing must be distinct from damage without recoloring negative or zero hits.");
+                }
+                CMain.Time += 1001;
+                DrawDistinct(actor, 0);
+            }
+
             MirLabel Live(MapObject target)
             {
                 Send(target, -15);
