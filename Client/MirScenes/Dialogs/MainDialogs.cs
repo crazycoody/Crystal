@@ -908,8 +908,7 @@ namespace Client.MirScenes.Dialogs
 
             int chatWidth = Settings.Resolution != 800 ? 614 : 390;
             var lines = ChatLayout.Wrap(text, ChatFont, chatWidth);
-            if (StartIndex == History.Count - LineCount)
-                StartIndex += lines.Count;
+            bool followLatest = StartIndex + LineCount >= History.Count;
 
             string replyTo = ReplyName(text, type);
             foreach (var line in lines)
@@ -919,10 +918,12 @@ namespace Client.MirScenes.Dialogs
                     BackColour = backColour, ForeColour = foreColour, Type = type
                 });
 
-            Update();
+            Update(followLatest);
         }
 
-        public void Update()
+        public void Update() => Update(false);
+
+        private void Update(bool followLatest)
         {
             History = new List<ChatHistory>();
 
@@ -967,6 +968,8 @@ namespace Client.MirScenes.Dialogs
             ChatLines.Clear();
             LinkedItemButtons.Clear();
 
+            // Count only visible rows. Leave the reader's position alone until the last row would scroll out.
+            if (followLatest) StartIndex = Math.Max(StartIndex, History.Count - LineCount);
             if (StartIndex >= History.Count) StartIndex = History.Count - 1;
             if (StartIndex < 0) StartIndex = 0;
 

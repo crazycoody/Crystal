@@ -71,6 +71,38 @@ internal static class ChatTests
         Receive(prefix + "界", ChatType.Normal);
         check(chat.ChatLines.Count == 2 && chat.ChatLines.All(l => l.Size.Width <= width),
             "The last character overflowed the chat area.");
+        bool filtered = Settings.FilterWhisperChat;
+        try
+        {
+            Settings.FilterWhisperChat = true;
+            foreach (int size in new[] { 4, 7, 11 })
+            {
+                chat.LineCount = size;
+                chat.FullHistory.Clear();
+                chat.StartIndex = 0;
+                chat.Update();
+                for (int i = 1; i < size; i++) chat.ReceiveChat($"消息 {i}", ChatType.Normal);
+                chat.ReceiveChat(prefix + "界", ChatType.Normal);
+                check(chat.StartIndex == 1 && chat.ChatLines.Last().Text == "界",
+                    $"Wrapped message stopped following at {size} lines.");
+                chat.ReceiveChat("青_石=> 已过滤", ChatType.WhisperIn);
+                check(chat.StartIndex == 1 && chat.ChatLines.Count == size,
+                    "A filtered whisper scrolled the chat window.");
+                chat.ReceiveChat("新消息", ChatType.Normal);
+                check(chat.StartIndex == 2 && chat.ChatLines.Last().Text == "新消息",
+                    "Chat stopped following after wrapping.");
+                chat.StartIndex = 0;
+                chat.Update();
+                chat.ReceiveChat("后续消息", ChatType.Normal);
+                check(chat.StartIndex == 0 && chat.ChatLines[0].Text == "消息 1",
+                    "An incoming message scrolled away from older history.");
+            }
+        }
+        finally
+        {
+            Settings.FilterWhisperChat = filtered;
+            chat.LineCount = 4;
+        }
         var item = new UserItem(new ItemInfo { Name = "木剑", Type = ItemType.Weapon }) { UniqueID = 872 };
         GameScene.ChatItemList.Add(item);
         try
