@@ -90,6 +90,25 @@ def check_modes(root, db):
         assert (accounts / "Server.MirADB").read_bytes() == data
     print("PASS Jev account settings, no starter accounts, no implicit legacy save, isolated profiles")
 
+    # Pre-guild helpers retained the count in MirADB but deleted all .mgd files
+    # when the temporary server exited. Don't load and silently save zero guilds.
+    missing = root.parent / "missing-guilds"
+    shutil.copytree(accounts, missing)
+    account_file = missing / "Server.MirADB"
+    header = bytearray(account_file.read_bytes())
+    struct.pack_into("<ii", header, 28, 1, 1)
+    account_file.write_bytes(header)
+    manifest = missing / "save.json"
+    old = json.loads(manifest.read_bytes())
+    old["Current"] = digest(account_file)
+    old.pop("Guilds", None)
+    old.pop("PreviousGuilds", None)
+    manifest.write_text(json.dumps(old))
+    with world(*db, "--save-dir", missing, mode="accounts", failure="缺少行会数据"):
+        pass
+    assert json.loads(manifest.read_bytes()) == old and account_file.read_bytes() == header
+    print("PASS incomplete legacy guild save rejected without overwriting the account")
+
     legacy = root.parent / "legacy"
     shutil.copytree(root, legacy)
     saved = [*db, "--save-dir", legacy]

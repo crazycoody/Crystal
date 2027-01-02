@@ -38,7 +38,8 @@ internal sealed class Program : Avalonia.Application
     internal static string VerifySession, VerifyRoot;
     internal static bool VerifySmoke => VerifySession == "smoke";
     internal static bool VerifyWarehouse => VerifySession is "store" or "withdraw" or "return-withdraw";
-    internal static bool VerifyAccounts => VerifyWarehouse || VerifySession is "create" or "rejoin" or "chat" or "bag" or "return-bag" or "equip" or "return-equip";
+    internal static bool VerifyGuild => VerifySession is "guild" or "return-guild";
+    internal static bool VerifyAccounts => VerifyGuild || VerifyWarehouse || VerifySession is "create" or "rejoin" or "chat" or "bag" or "return-bag" or "equip" or "return-equip";
     private static string startupFailure;
     private static LocalWorld world;
     internal static LocalProfile Profile(MirClass job) => world?.Profile(job);
@@ -86,8 +87,8 @@ internal sealed class Program : Avalonia.Application
         int session = Array.IndexOf(args, "--verify-session");
         if (session >= 0)
         {
-            if (Verify == null || session + 1 == args.Length || args[session + 1] is not ("smoke" or "store" or "withdraw" or "return-withdraw" or "play" or "resume" or "reward" or "enter" or "leave" or "cave" or "hunt" or "return-hunt" or "revive" or "return-revive" or "switch" or "account" or "create" or "rejoin" or "chat" or "bag" or "return-bag" or "equip" or "return-equip"))
-                throw new ArgumentException("--verify-session requires --verify <test directory> and play | resume | reward | enter | leave | cave | hunt | return-hunt | revive | return-revive | switch | account | create | rejoin | chat | bag | return-bag | equip | return-equip | store | withdraw | return-withdraw | smoke.");
+            if (Verify == null || session + 1 == args.Length || args[session + 1] is not ("smoke" or "guild" or "return-guild" or "store" or "withdraw" or "return-withdraw" or "play" or "resume" or "reward" or "enter" or "leave" or "cave" or "hunt" or "return-hunt" or "revive" or "return-revive" or "switch" or "account" or "create" or "rejoin" or "chat" or "bag" or "return-bag" or "equip" or "return-equip"))
+                throw new ArgumentException("--verify-session requires --verify <test directory> and play | resume | reward | enter | leave | cave | hunt | return-hunt | revive | return-revive | switch | account | create | rejoin | chat | bag | return-bag | equip | return-equip | guild | return-guild | store | withdraw | return-withdraw | smoke.");
             VerifySession = args[session + 1];
             CheckRestrictedJobs = VerifySession == "create" && args.Contains("--verify-restricted-jobs");
         }

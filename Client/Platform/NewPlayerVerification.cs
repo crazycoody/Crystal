@@ -62,6 +62,11 @@ public partial class CMain
             VerifyWarehouse(name);
             return;
         }
+        if (Program.VerifyGuild && step >= 11)
+        {
+            VerifyGuild();
+            return;
+        }
         if (Program.VerifySession == "chat" && step >= 11)
         {
             VerifyChat();
@@ -176,6 +181,12 @@ public partial class CMain
         }
         if (step != 8 || !statsReceived || MirScene.ActiveScene is not GameScene game || GameScene.User is not { } me ||
             game.MapControl?.Width is not > 0 || initialPlayer is not { } p) return;
+        if (Program.VerifyGuild)
+        {
+            Network.Received -= ObserveCreation;
+            AccountAdvance(11);
+            return;
+        }
         if (Program.VerifySession == "return-equip")
         {
             if (Progress(me, game) != File.ReadAllText(Path.Combine(Program.VerifyRoot, "equip", Expected.ToString(), "progress.json")))

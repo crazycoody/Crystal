@@ -9,7 +9,7 @@ using Server.MirEnvir;
 // working copy, including its normal database writes and rotating backups.
 sealed class LocalSave : IDisposable
 {
-    const int Format = 1;
+    const int AccountsOnlyFormat = 1, GuildFormat = 2;
     const string Profiles = "Profiles", Accounts = "Accounts";
     const string AccountFile = "Server.MirADB";
     const string ManifestFile = "save.json";
@@ -21,8 +21,61 @@ sealed class LocalSave : IDisposable
     static readonly string[] StarterFiles = ["0", "1", "11", "2", "3", "4"];
     readonly Dictionary<int, string> loadedHashes = new();
     Dictionary<int, string>? currentMaps;
+    GuildSnapshot? currentGuilds;
     record Manifest(int Format, int Version, int CustomVersion, string Database, string Current, string? Previous,
-        Dictionary<int, string>? Maps = null, Dictionary<int, string>? PreviousMaps = null, string? Kind = null);
+        Dictionary<int, string>? Maps = null, Dictionary<int, string>? PreviousMaps = null, string? Kind = null,
+        GuildSnapshot? Guilds = null, GuildSnapshot? PreviousGuilds = null);
+
+    // MirADB contains only the guild count and counter. Keep the matching native
+    // .mgd files in the atomic manifest, in the same order as Envir.LoadGuilds.
+    sealed record GuildSnapshot(byte[][] Files, string Hash)
+    {
+        static string Digest(string accountHash, byte[][] files)
+        {
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            hash.AppendData(Convert.FromHexString(accountHash));
+            foreach (var file in files) hash.AppendData(SHA256.HashData(file));
+            return Convert.ToHexString(hash.GetHashAndReset());
+        }
+
+        public static GuildSnapshot? Capture(string accountHash, int count)
+        {
+            var world = Envir.Main;
+            if (world.GuildList.Count != count)
+                throw new InvalidDataException("行会数量与账号存档不符，已取消写入。");
+            if (count == 0) return null;
+            var files = new byte[count][];
+            for (int i = 0; i < count; i++)
+            {
+                var entry = world.GuildList[i];
+                // As in Envir.SaveGuilds, prefer the live guild. Don't race the
+                // server's asynchronous file renames or reset its NeedSave flag.
+                var info = world.Guilds.Find(g => g.Guildindex == entry.GuildIndex)?.Info ?? entry;
+                using var stream = new MemoryStream();
+                using (var writer = new BinaryWriter(stream)) info.Save(writer);
+                files[i] = stream.ToArray();
+            }
+            return new GuildSnapshot(files, Digest(accountHash, files));
+        }
+
+        public void Validate(string accountHash, int count)
+        {
+            if (Files == null || Files.Length != count || count == 0 ||
+                Files.Any(file => file == null || file.Length == 0) || Hash != Digest(accountHash, Files))
+                throw new InvalidDataException("行会存档校验失败，请恢复备份。");
+        }
+
+        public void Restore()
+        {
+            Directory.CreateDirectory(Settings.GuildPath);
+            for (int i = 0; i < Files.Length; i++)
+                File.WriteAllBytes(Path.Combine(Settings.GuildPath, i + ".mgd"), Files[i]);
+        }
+    }
+
+    // Envir.SaveAccounts writes four Int32 fields, a UInt64 item counter and
+    // an Int32 hero counter before GuildCount. Only this server version is accepted.
+    static int GuildCount(byte[] data) => BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(28));
 
     public LocalSave(string directory, string database, bool accounts)
     {
@@ -114,20 +167,21 @@ sealed class LocalSave : IDisposable
         if (!File.Exists(manifestPath) && !File.Exists(accountPath) && !File.Exists(accountPath + ".bak"))
             return false;
 
-        byte[] data = ReadChecked();
+        byte[] data = ReadChecked(out _);
         currentHash = Hash(data);
+        currentGuilds?.Restore();
         File.WriteAllBytes(Envir.AccountPath, data);
         return true;
     }
 
-    byte[] ReadChecked()
+    byte[] ReadChecked(out Manifest metadata)
     {
         if (!File.Exists(accountPath) || !File.Exists(manifestPath))
             throw new InvalidDataException("本机存档不完整，请恢复备份。");
         Manifest? manifest;
         try { manifest = JsonSerializer.Deserialize<Manifest>(File.ReadAllBytes(manifestPath)); }
         catch (JsonException e) { throw new InvalidDataException("存档校验文件损坏，请恢复备份。", e); }
-        if (manifest == null || manifest.Format != Format || manifest.Version != Envir.Version ||
+        if (manifest == null || manifest.Format is not (AccountsOnlyFormat or GuildFormat) || manifest.Version != Envir.Version ||
             manifest.CustomVersion != Envir.CustomVersion)
             throw new InvalidDataException("本机存档与当前服务端版本不兼容。");
         // Before account mode, all v1 saves were five-profile worlds.
@@ -137,7 +191,7 @@ sealed class LocalSave : IDisposable
             throw new InvalidDataException("存档与当前 Jev 数据库或地图不匹配。");
         byte[] data = File.ReadAllBytes(accountPath);
         var digest = Hash(data);
-        if (data.Length < 8 || (digest != manifest.Current && digest != manifest.Previous) ||
+        if (data.Length < 32 || (digest != manifest.Current && digest != manifest.Previous) ||
             (currentHash != null && digest != currentHash))
             throw new InvalidDataException("本机存档校验失败，请恢复备份。");
         if (BinaryPrimitives.ReadInt32LittleEndian(data) != Envir.Version ||
@@ -145,7 +199,19 @@ sealed class LocalSave : IDisposable
             throw new InvalidDataException("角色数据版本不兼容。");
         // A .bak restored by the player has the previous roster, which may
         // have stayed on a different map or predate per-location hashes.
-        currentMaps = digest == manifest.Current ? manifest.Maps : manifest.PreviousMaps;
+        bool latest = digest == manifest.Current;
+        currentMaps = latest ? manifest.Maps : manifest.PreviousMaps;
+        var guilds = latest ? manifest.Guilds : manifest.PreviousGuilds;
+        int count = GuildCount(data);
+        if (guilds == null && count != 0)
+            throw new InvalidDataException("存档缺少行会数据，请恢复完整备份。");
+        if (manifest.Format == AccountsOnlyFormat && guilds != null)
+            throw new InvalidDataException("行会存档版本不符。");
+        guilds?.Validate(digest, count);
+        if (currentHash != null && currentGuilds?.Hash != guilds?.Hash)
+            throw new InvalidDataException("运行期间行会存档已改变，已取消写入。");
+        currentGuilds = guilds;
+        metadata = manifest;
         if (currentMaps != null)
             foreach (var (index, expected) in currentMaps)
                 if (ExtraMapHash(index) != expected)
@@ -153,24 +219,46 @@ sealed class LocalSave : IDisposable
         return data;
     }
 
+    // READY is observed outside the world thread. An existing save is already
+    // durable and its live guilds may now be ticking. Only seed a new world here.
+    public void CommitInitial()
+    {
+        if (currentHash == null) Commit(File.ReadAllBytes(Envir.AccountPath));
+    }
+
     public void Commit(byte[] data)
     {
         if (databaseHash == null) throw new InvalidOperationException();
-        if (currentHash != null) ReadChecked();
+        Manifest? existing = null;
+        if (currentHash != null) ReadChecked(out existing);
         else if (File.Exists(accountPath) || File.Exists(manifestPath))
             throw new IOException("存档目录内容已改变。");
         var nextHash = Hash(data);
-        if (nextHash == currentHash) return;
+        var guilds = GuildSnapshot.Capture(nextHash, GuildCount(data));
+        if (nextHash == currentHash)
+        {
+            if (guilds?.Hash == currentGuilds?.Hash) return;
+            // Guild-only edits (e.g. notices) don't rotate an unchanged MirADB.
+            // Retain the other account generation and its own matching guilds.
+            var updated = existing!.Current == nextHash
+                ? existing with { Guilds = guilds }
+                : existing with { PreviousGuilds = guilds };
+            Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(updated));
+            currentGuilds = guilds;
+            return;
+        }
 
         // Publish both acceptable digests first. If the process stops between
         // renames, either the old or the new intact MirADB still passes validation.
         var maps = SavedLocations();
-        var manifest = new Manifest(Format, Envir.Version, Envir.CustomVersion, databaseHash, nextHash, currentHash,
-            maps, currentMaps, kind);
+        int format = guilds == null && currentGuilds == null ? AccountsOnlyFormat : GuildFormat;
+        var manifest = new Manifest(format, Envir.Version, Envir.CustomVersion, databaseHash, nextHash, currentHash,
+            maps, currentMaps, kind, guilds, currentGuilds);
         Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest));
         Replace(accountPath, data, currentHash == null ? null : accountPath + ".bak");
         currentHash = nextHash;
         currentMaps = maps;
+        currentGuilds = guilds;
     }
 
     static void Replace(string path, byte[] data, string? backup = null)

@@ -174,7 +174,7 @@ static int Run(string binary, ushort port, bool watchInput, string? database, Wo
             if (!ready && world.GameEndPoint is { } endpoint)
             {
                 string[] profiles = mode == WorldMode.Normal ? ["ACCOUNTS"] : DescribeProfiles(world).ToArray();
-                save?.Commit(File.ReadAllBytes(Envir.AccountPath));
+                save?.CommitInitial();
                 if (watchInput && database == null && mode == WorldMode.Verify)
                     Console.WriteLine("FIXTURE_ROOT " + Environment.CurrentDirectory);
                 foreach (string line in profiles) Console.WriteLine(line);
